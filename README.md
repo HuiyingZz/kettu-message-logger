@@ -1,3 +1,5 @@
+# ⚠ Be Warned! Vibe Coded Project!
+
 # Kettu Message Logger
 
 A feature-packed deleted/edited message logger for [Kettu](https://github.com/C0C0B01/Kettu), with **attachment preservation** — images removed from a message via editing stay visible instead of vanishing after "deleted(edited)".
