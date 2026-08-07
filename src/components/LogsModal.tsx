@@ -3,11 +3,11 @@ import { clipboard, moment, React, ReactNative } from "@vendetta/metro/common";
 import { showCustomAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { getDB, initDB } from "../store";
+import { getDB, initDB, subscribeLogs } from "../store";
 import { LogEntry, LogStatus, SavedAttachment } from "../types";
 import { isImageAttachment } from "../utils";
 
-const { View, Text, Image, ScrollView, TouchableOpacity, TextInput } = ReactNative;
+const { View, Text, Image, FlatList, TouchableOpacity, TextInput } = ReactNative;
 
 // Kettu opens custom alerts with Discord's AlertStore.openLazy, which shows a
 // fullscreen modal that Android's back button doesn't dismiss. Close it via
@@ -72,13 +72,13 @@ function AttachmentThumb({ a, size = 72, onPress }: { a: SavedAttachment; size?:
 
 // ---------------------------------------------------------------- row
 
-function LogRow({ entry, onPress, onOpenAttachment }: { entry: LogEntry; onPress: () => void; onOpenAttachment?: (a: SavedAttachment) => void }) {
+function LogRow({ entry, onPress, onOpenAttachment }: { entry: LogEntry; onPress: (e: LogEntry) => void; onOpenAttachment?: (a: SavedAttachment) => void }) {
     const textColor = sc("TEXT_NORMAL", "#dbdee1");
     const muted = sc("TEXT_MUTED", "#949ba4");
     const rowBg = sc("BACKGROUND_SECONDARY", "#2b2d31");
 
     return (
-        <TouchableOpacity onPress={onPress} style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" }}>
+        <TouchableOpacity onPress={() => onPress(entry)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" }}>
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
                 {entry.authorAvatar ? (
                     <Image source={{ uri: entry.authorAvatar }} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }} />
@@ -112,6 +112,10 @@ function LogRow({ entry, onPress, onOpenAttachment }: { entry: LogEntry; onPress
         </TouchableOpacity>
     );
 }
+
+// Memoized so rows only re-render when their entry actually changes (the
+// modal re-renders on every search keystroke, but unchanged rows can skip).
+const LogRowMemo = React.memo(LogRow);
 
 // ---------------------------------------------------------------- attachment viewer
 
@@ -239,7 +243,11 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
 type Filter = "all" | LogStatus;
 
 function LogsModal() {
-    const [, force] = React.useReducer((x: number) => x + 1, 0);
+    const [version, force] = React.useReducer((x: number) => x + 1, 0);
+    // rawQuery is what the user types; query is the debounced value the
+    // filtering actually runs on, so a keystroke doesn't rescan the whole
+    // log file every time.
+    const [rawQuery, setRawQuery] = React.useState("");
     const [query, setQuery] = React.useState("");
     const [filter, setFilter] = React.useState<Filter>("all");
     // Internal navigation: the detail and attachment views render inside this
@@ -250,32 +258,56 @@ function LogsModal() {
     const [selected, setSelected] = React.useState<LogEntry | null>(null);
     const [viewingAttachment, setViewingAttachment] = React.useState<SavedAttachment | null>(null);
 
+    // Live updates: refresh whenever the log DB changes (new logs, clear,
+    // import), and once when the DB finishes loading.
     React.useEffect(() => {
-        let alive = true;
-        initDB().then(() => { if (alive) force(); });
-        return () => { alive = false; };
+        const unsubscribe = subscribeLogs(force);
+        initDB().then(() => force());
+        return unsubscribe;
     }, []);
 
+    // Debounce the search box: filtering runs at most once per 200ms of
+    // typing instead of on every keystroke over the whole log file.
+    React.useEffect(() => {
+        const t = setTimeout(() => setQuery(rawQuery), 200);
+        return () => clearTimeout(t);
+    }, [rawQuery]);
+
     const db = getDB();
+
+    // Lowercased search blob per entry, rebuilt only when the DB changes
+    // (keyed on the `force` counter). One cheap substring check per entry
+    // at search time instead of re-lowercasing every field per keystroke.
+    const searchIndex = React.useMemo(() => {
+        const idx = new Map<LogEntry, string>();
+        for (const l of db.logs) {
+            idx.set(l, [l.content, l.authorName, l.authorId, l.channelId, l.guildId, l.id]
+                .map(s => (s || "").toLowerCase())
+                .join("\u0001"));
+        }
+        return idx;
+    }, [db.logs, version]);
+
     const logs = React.useMemo(() => {
         let list = db.logs;
         if (filter !== "all") {
             const want = filter;
             list = list.filter(l => l.status === want);
         }
-        if (query.trim()) {
-            const q = query.trim().toLowerCase();
-            list = list.filter(l =>
-                (l.content || "").toLowerCase().includes(q) ||
-                (l.authorName || "").toLowerCase().includes(q) ||
-                l.authorId?.includes(q) ||
-                l.channelId?.includes(q) ||
-                l.guildId?.includes(q) ||
-                l.id?.includes(q)
-            );
+        const q = query.trim().toLowerCase();
+        if (q) {
+            list = list.filter(l => searchIndex.get(l)?.includes(q));
         }
         return list;
-    }, [db, db.logs, filter, query]);
+    }, [db.logs, filter, query, searchIndex, version]);
+
+    // Stable callbacks: rows are memoized, so the handlers must keep the
+    // same reference across renders for the memo to actually skip work.
+    const handleOpen = React.useCallback((entry: LogEntry) => setSelected(entry), []);
+    const handleOpenAttachment = React.useCallback((a: SavedAttachment) => setViewingAttachment(a), []);
+    const renderItem = React.useCallback(({ item }: { item: LogEntry }) => (
+        <LogRowMemo entry={item} onPress={handleOpen} onOpenAttachment={handleOpenAttachment} />
+    ), [handleOpen, handleOpenAttachment]);
 
     const bg = sc("BACKGROUND_PRIMARY", "#1e1f22");
     const textColor = sc("TEXT_NORMAL", "#dbdee1");
@@ -322,8 +354,8 @@ function LogsModal() {
 
             <View style={{ paddingHorizontal: 14, marginBottom: 8 }}>
                 <TextInput
-                    value={query}
-                    onChangeText={setQuery}
+                    value={rawQuery}
+                    onChangeText={setRawQuery}
                     placeholder="Search content, user, channel, IDs…"
                     placeholderTextColor={muted}
                     style={{ backgroundColor: inputBg, color: textColor, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 }}
@@ -335,16 +367,16 @@ function LogsModal() {
                     <Text style={{ color: muted, fontSize: 14 }}>No logs yet{query ? " matching your search" : ""}</Text>
                 </View>
             ) : (
-                <ScrollView style={{ maxHeight: 380 }}>
-                    {logs.map(entry => (
-                        <LogRow
-                            key={entry.loggedAt + entry.id}
-                            entry={entry}
-                            onPress={() => setSelected(entry)}
-                            onOpenAttachment={setViewingAttachment}
-                        />
-                    ))}
-                </ScrollView>
+                <FlatList
+                    data={logs}
+                    keyExtractor={item => item.loggedAt + item.id}
+                    renderItem={renderItem}
+                    initialNumToRender={12}
+                    maxToRenderPerBatch={8}
+                    windowSize={5}
+                    keyboardShouldPersistTaps="handled"
+                    style={{ maxHeight: 380 }}
+                />
             )}
         </View>
     );

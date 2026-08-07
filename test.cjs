@@ -23,9 +23,9 @@ const vendetta = {
     metro: {
         common: {
             FluxDispatcher,
-            React: { createElement: () => ({}), Fragment: "Fragment", useState: () => [], useEffect: () => {}, useMemo: () => [], useReducer: () => [] },
+            React: { createElement: () => ({}), Fragment: "Fragment", useState: () => [], useEffect: () => {}, useMemo: () => [], useReducer: () => [], useCallback: (fn) => fn, memo: (c) => c },
             ReactNative: {
-                View: () => null, Text: () => null, Image: () => null, ScrollView: () => null,
+                View: () => null, Text: () => null, Image: () => null, ScrollView: () => null, FlatList: () => null,
                 TouchableOpacity: () => null, TextInput: () => null,
             },
             moment: { format: () => "" },

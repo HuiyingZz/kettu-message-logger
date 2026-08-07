@@ -12,6 +12,22 @@ let db: LogDB = { logs: [], removedAttachments: {} };
 let ready = false;
 let writeChain: Promise<unknown> = Promise.resolve();
 
+// Change listeners — lets UI (e.g. the logs modal) refresh when rows are
+// added/cleared instead of relying on a stale snapshot.
+const listeners = new Set<() => void>();
+
+/** Subscribe to log DB changes. Returns an unsubscribe function. */
+export function subscribeLogs(fn: () => void): () => void {
+    listeners.add(fn);
+    return () => { listeners.delete(fn); };
+}
+
+function notifyLogsChanged(): void {
+    for (const fn of listeners) {
+        try { fn(); } catch { /* noop */ }
+    }
+}
+
 export function getDB(): LogDB {
     return db;
 }
@@ -74,6 +90,7 @@ export function addLog(entry: LogEntry): void {
         db.logs.length = limit;
     }
     persist();
+    notifyLogsChanged();
 }
 
 export function addRemovedAttachments(messageId: string, attachments: LogEntry["attachments"]): void {
@@ -85,6 +102,7 @@ export function addRemovedAttachments(messageId: string, attachments: LogEntry["
     }
     db.removedAttachments[messageId] = list;
     persist();
+    notifyLogsChanged();
 }
 
 export function getRemovedAttachments(messageId: string): LogEntry["attachments"] {
@@ -95,6 +113,7 @@ export function clearLogs(): void {
     db.logs = [];
     db.removedAttachments = {};
     persist();
+    notifyLogsChanged();
 }
 
 // ---------- in-memory message cache (for delete/edit recovery) ----------

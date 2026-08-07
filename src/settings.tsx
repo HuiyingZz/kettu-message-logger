@@ -137,19 +137,19 @@ export default function KettuMessageLoggerSettings() {
                 <FormDivider />
                 <FormRow
                     label="Save deleted images"
-                    subLabel="Download deleted attachments so they survive CDN removal"
+                    subLabel="Download deleted images so they survive CDN removal"
                     trailing={<FormSwitch value={settings.saveImages} onValueChange={v => { settings.saveImages = v; }} />}
                 />
                 <FormDivider />
                 <FormRow
                     label="Preserve removed attachments"
-                    subLabel="Keep showing images that were removed by editing a message"
+                    subLabel="Keep showing attachments that were removed by editing a message"
                     trailing={<FormSwitch value={settings.preserveAttachments} onValueChange={v => { settings.preserveAttachments = v; }} />}
                 />
                 <FormDivider />
                 <FormRow
                     label="Keep deleted messages in chat"
-                    subLabel="Deleted messages stay visible (marked as deleted) until you restart the app"
+                    subLabel="Keep deleted messages visible (marked as deleted) until you restart the app"
                     trailing={<FormSwitch value={settings.keepMessagesInChat} onValueChange={v => { settings.keepMessagesInChat = v; }} />}
                 />
                 <FormDivider />
@@ -169,23 +169,25 @@ export default function KettuMessageLoggerSettings() {
                 <FormDivider />
                 <FormRow
                     label="Log all servers"
-                    subLabel="Only covers channels Discord delivers events for (your current channel + subscribed ones); can't retroactively fetch arbitrary channels."
+                    subLabel="Log messages in every channel Discord delivers events for (current + subscribed channels); arbitrary channels can't be fetched retroactively."
                     trailing={<FormSwitch value={settings.cacheAllMessages} onValueChange={v => { settings.cacheAllMessages = v; }} />}
                 />
                 <FormDivider />
                 <FormRow
                     label="Ignore bots"
+                    subLabel="Don't log messages from bot accounts"
                     trailing={<FormSwitch value={settings.ignoreBots} onValueChange={v => { settings.ignoreBots = v; }} />}
                 />
                 <FormDivider />
                 <FormRow
                     label="Ignore yourself"
+                    subLabel="Don't log your own messages"
                     trailing={<FormSwitch value={settings.ignoreSelf} onValueChange={v => { settings.ignoreSelf = v; }} />}
                 />
                 <FormDivider />
-                <InputRow label="Blacklist" subLabel="Enter user, channel or server IDs, comma separated. This list is overridden by the whitelist." value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
+                <InputRow label="Blacklist" subLabel="Never log messages from these users, channels or servers (comma-separated IDs). Overridden by the whitelist." value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
                 <FormDivider />
-                <InputRow label="Whitelist" subLabel="Always log these users/channels/servers. Overrides the blacklist." value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
+                <InputRow label="Whitelist" subLabel="Always log messages from these users, channels or servers (comma-separated IDs). Overrides the blacklist." value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
             </FormSection>
 
             <FormSection title="Data">
@@ -195,9 +197,9 @@ export default function KettuMessageLoggerSettings() {
                 <FormDivider />
                 <FormRow label="Open logs" subLabel="View deleted, edited and ghost-pinged messages" onPress={openLogs} trailing={<FormArrow />} />
                 <FormDivider />
-                <FormRow label="Export logs" subLabel="Copy all logs as JSON" onPress={exportLogs} trailing={<FormArrow />} />
+                <FormRow label="Export logs" subLabel="Copy all logs as JSONL" onPress={exportLogs} trailing={<FormArrow />} />
                 <FormDivider />
-                <FormRow label="Import logs" subLabel="Restore logs from exported JSON" onPress={importLogs} trailing={<FormArrow />} />
+                <FormRow label="Import logs" subLabel="Restore logs from exported JSONL" onPress={importLogs} trailing={<FormArrow />} />
                 <FormDivider />
                 <FormRow label="Clear logs" subLabel="Delete all logged messages" onPress={confirmClearLogs} />
             </FormSection>
