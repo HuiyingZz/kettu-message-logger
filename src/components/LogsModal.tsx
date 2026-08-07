@@ -1,5 +1,5 @@
 import { metro, ui } from "@vendetta";
-import { clipboard, moment, React, ReactNative, url } from "@vendetta/metro/common";
+import { clipboard, FluxDispatcher, moment, React, ReactNative } from "@vendetta/metro/common";
 import { showCustomAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 
@@ -8,17 +8,6 @@ import { LogEntry, LogStatus, SavedAttachment } from "../types";
 import { isImageAttachment } from "../utils";
 
 const { View, Text, Image, FlatList, ScrollView, TouchableOpacity, TextInput } = ReactNative;
-
-// Kettu's navigation router doesn't accept raw "/channels/..." string routes
-// (pushing one crashes React Native: "View config getter callback ... must be
-// a function"). Jumping via Discord's own linking handler — the same path as
-// tapping a message link — is what Vendetta-family plugins (vd-plugins/JumpTo
-// etc.) use and is safe across channel switches.
-let OpenUrlFn: ((u: string) => void) | undefined;
-function getOpenUrl(): ((u: string) => void) | undefined {
-    try { OpenUrlFn ??= metro.findByProps("openUrl")?.openUrl; } catch { /* noop */ }
-    return OpenUrlFn;
-}
 
 // Kettu opens custom alerts with Discord's AlertStore.openLazy, which shows a
 // fullscreen modal that Android's back button doesn't dismiss. Close it via
@@ -29,6 +18,95 @@ function closeAlert() {
         AlertStore ??= metro.findByProps("openLazy", "close");
         AlertStore.close?.();
     } catch { /* noop */ }
+}
+
+// Safely navigate to channel and jump to message using Discord's internal
+// Flux actions / channel stores instead of passing raw /channels/... URLs to
+// openUrl/openURL, which causes React Navigation in Kettu to fail view config
+// lookup ("View config getter callback ... must be a function").
+function navigateToMessage(entry: LogEntry) {
+    let succeeded = false;
+
+    // 1. Try MessageActions.jumpToMessage
+    try {
+        const messageActions = metro.findByProps("jumpToMessage");
+        if (messageActions?.jumpToMessage) {
+            try {
+                messageActions.jumpToMessage({
+                    channelId: entry.channelId,
+                    messageId: entry.id,
+                    flash: true,
+                });
+                succeeded = true;
+            } catch {
+                messageActions.jumpToMessage(entry.channelId, entry.id);
+                succeeded = true;
+            }
+        }
+    } catch { /* noop */ }
+
+    // 2. Try ChannelActions.selectChannel
+    if (!succeeded) {
+        try {
+            const channelActions = metro.findByProps("selectChannel");
+            if (channelActions?.selectChannel) {
+                try {
+                    channelActions.selectChannel({
+                        guildId: entry.guildId || "@me",
+                        channelId: entry.channelId,
+                        messageId: entry.id,
+                    });
+                    succeeded = true;
+                } catch {
+                    try {
+                        channelActions.selectChannel(entry.channelId, entry.id);
+                        succeeded = true;
+                    } catch {
+                        channelActions.selectChannel(entry.guildId || null, entry.channelId);
+                        succeeded = true;
+                    }
+                }
+            }
+        } catch { /* noop */ }
+    }
+
+    // 3. Try Router.transitionToGuild / transitionToChannel
+    if (!succeeded) {
+        try {
+            const router = metro.findByProps("transitionToGuild");
+            if (router?.transitionToGuild) {
+                router.transitionToGuild({
+                    guildId: entry.guildId || "@me",
+                    channelId: entry.channelId,
+                    messageId: entry.id,
+                });
+                succeeded = true;
+            }
+        } catch { /* noop */ }
+    }
+
+    // 4. Fallback: Dispatch CHANNEL_SELECT & JUMP_TO_MESSAGE directly on FluxDispatcher
+    if (!succeeded) {
+        try {
+            FluxDispatcher.dispatch({
+                type: "CHANNEL_SELECT",
+                guildId: entry.guildId || null,
+                channelId: entry.channelId,
+                messageId: entry.id,
+            });
+            FluxDispatcher.dispatch({
+                type: "JUMP_TO_MESSAGE",
+                channelId: entry.channelId,
+                messageId: entry.id,
+                flash: true,
+            });
+            succeeded = true;
+        } catch { /* noop */ }
+    }
+
+    if (!succeeded) {
+        showToast("Couldn't jump to message");
+    }
 }
 
 const STATUS_LABELS: Record<LogStatus, string> = {
@@ -185,16 +263,11 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
     const actionBtn = { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8, marginBottom: 8 };
     const actionText = { color: textColor, fontWeight: "700" as const };
 
-    // Leave the logs overlay, then hand the message link to Discord's linking
-    // handler so it opens the channel and jumps to the message in-app.
+    // Leave the logs overlay and switch to the channel/message using Discord Flux actions
     const jumpToMessage = () => {
         try {
             closeAlert();
-            const link = `https://discord.com/channels/${entry.guildId || "@me"}/${entry.channelId}/${entry.id}`;
-            const fn = getOpenUrl();
-            if (fn) fn(link);
-            else if (url.openURL) url.openURL(link);
-            else showToast("Couldn't jump to message");
+            navigateToMessage(entry);
         } catch {
             showToast("Couldn't jump to message");
         }
