@@ -72,7 +72,7 @@ function AttachmentThumb({ a, size = 72, onPress }: { a: SavedAttachment; size?:
 
 // ---------------------------------------------------------------- row
 
-function LogRow({ entry, onPress }: { entry: LogEntry; onPress: () => void }) {
+function LogRow({ entry, onPress, onOpenAttachment }: { entry: LogEntry; onPress: () => void; onOpenAttachment?: (a: SavedAttachment) => void }) {
     const textColor = sc("TEXT_NORMAL", "#dbdee1");
     const muted = sc("TEXT_MUTED", "#949ba4");
     const rowBg = sc("BACKGROUND_SECONDARY", "#2b2d31");
@@ -102,7 +102,7 @@ function LogRow({ entry, onPress }: { entry: LogEntry; onPress: () => void }) {
             {entry.attachments.length > 0 ? (
                 <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                     {entry.attachments.slice(0, 6).map(a => (
-                        <AttachmentThumb key={a.id} a={a} onPress={() => openAttachment(a)} />
+                        <AttachmentThumb key={a.id} a={a} onPress={onOpenAttachment ? () => onOpenAttachment(a) : undefined} />
                     ))}
                     {entry.attachments.length > 6 ? (
                         <Text style={{ color: muted, fontSize: 12, alignSelf: "center", marginLeft: 4 }}>+{entry.attachments.length - 6}</Text>
@@ -115,7 +115,7 @@ function LogRow({ entry, onPress }: { entry: LogEntry; onPress: () => void }) {
 
 // ---------------------------------------------------------------- attachment viewer
 
-function AttachmentViewer({ a }: { a: SavedAttachment }) {
+function AttachmentViewer({ a, onBack }: { a: SavedAttachment; onBack: () => void }) {
     const uri = a.base64 || a.proxyUrl || a.url;
     const bg = sc("BACKGROUND_PRIMARY", "#1e1f22");
     const textColor = sc("TEXT_NORMAL", "#dbdee1");
@@ -123,6 +123,13 @@ function AttachmentViewer({ a }: { a: SavedAttachment }) {
 
     return (
         <View style={{ backgroundColor: bg }}>
+            <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingTop: 10 }}>
+                <TouchableOpacity onPress={onBack} style={{ padding: 4, marginRight: 8 }}>
+                    <Text style={{ color: textColor, fontSize: 18, fontWeight: "700" }}>←</Text>
+                </TouchableOpacity>
+                <Text style={{ color: textColor, fontWeight: "700", fontSize: 15, flex: 1 }} numberOfLines={1}>{a.filename}</Text>
+                {closeButton(muted)}
+            </View>
             {isImageAttachment(a) ? (
                 <Image source={{ uri }} style={{ width: "100%", height: 320 }} resizeMode="contain" />
             ) : (
@@ -148,21 +155,14 @@ function AttachmentViewer({ a }: { a: SavedAttachment }) {
                         <Text style={{ color: textColor, fontWeight: "700" }}>Copy cached</Text>
                     </TouchableOpacity>
                 ) : null}
-                <TouchableOpacity onPress={closeAlert} style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
-                    <Text style={{ color: textColor, fontWeight: "700" }}>Close</Text>
-                </TouchableOpacity>
             </View>
         </View>
     );
 }
 
-export function openAttachment(a: SavedAttachment) {
-    showCustomAlert(AttachmentViewer, { a });
-}
-
 // ---------------------------------------------------------------- detail
 
-function LogDetailModal({ entry }: { entry: LogEntry }) {
+function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; onBack: () => void; onOpenAttachment: (a: SavedAttachment) => void }) {
     const bg = sc("BACKGROUND_PRIMARY", "#1e1f22");
     const textColor = sc("TEXT_NORMAL", "#dbdee1");
     const muted = sc("TEXT_MUTED", "#949ba4");
@@ -172,6 +172,9 @@ function LogDetailModal({ entry }: { entry: LogEntry }) {
             <ScrollView style={{ maxHeight: 420 }}>
                 <View style={{ padding: 16 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+                        <TouchableOpacity onPress={onBack} style={{ padding: 4, marginRight: 8 }}>
+                            <Text style={{ color: textColor, fontSize: 18, fontWeight: "700" }}>←</Text>
+                        </TouchableOpacity>
                         <Text style={{ color: textColor, fontWeight: "700", fontSize: 16, flex: 1 }} numberOfLines={1}>{entry.authorName}</Text>
                         <Text style={{ color: STATUS_COLORS[entry.status], fontWeight: "700", fontSize: 13 }}>{STATUS_LABELS[entry.status]}</Text>
                         {closeButton(muted)}
@@ -207,7 +210,7 @@ function LogDetailModal({ entry }: { entry: LogEntry }) {
                     {entry.attachments.length ? (
                         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
                             {entry.attachments.map(a => (
-                                <AttachmentThumb key={a.id} a={a} size={96} onPress={() => openAttachment(a)} />
+                                <AttachmentThumb key={a.id} a={a} size={96} onPress={() => onOpenAttachment(a)} />
                             ))}
                         </View>
                     ) : null}
@@ -239,6 +242,13 @@ function LogsModal() {
     const [, force] = React.useReducer((x: number) => x + 1, 0);
     const [query, setQuery] = React.useState("");
     const [filter, setFilter] = React.useState<Filter>("all");
+    // Internal navigation: the detail and attachment views render inside this
+    // same alert, so their back button returns to the log list instead of
+    // kicking the user all the way out to the settings page (which is what
+    // happened when they were separate showCustomAlert modals — openLazy
+    // replaces the current alert, so the list was lost).
+    const [selected, setSelected] = React.useState<LogEntry | null>(null);
+    const [viewingAttachment, setViewingAttachment] = React.useState<SavedAttachment | null>(null);
 
     React.useEffect(() => {
         let alive = true;
@@ -278,6 +288,13 @@ function LogsModal() {
         { key: "edited", label: "Edited" },
         { key: "ghostPing", label: "Ghost Pings" },
     ];
+
+    if (viewingAttachment) {
+        return <AttachmentViewer a={viewingAttachment} onBack={() => setViewingAttachment(null)} />;
+    }
+    if (selected) {
+        return <LogDetailView entry={selected} onBack={() => setSelected(null)} onOpenAttachment={setViewingAttachment} />;
+    }
 
     return (
         <View style={{ backgroundColor: bg }}>
@@ -320,16 +337,17 @@ function LogsModal() {
             ) : (
                 <ScrollView style={{ maxHeight: 380 }}>
                     {logs.map(entry => (
-                        <LogRow key={entry.loggedAt + entry.id} entry={entry} onPress={() => openLogDetail(entry)} />
+                        <LogRow
+                            key={entry.loggedAt + entry.id}
+                            entry={entry}
+                            onPress={() => setSelected(entry)}
+                            onOpenAttachment={setViewingAttachment}
+                        />
                     ))}
                 </ScrollView>
             )}
         </View>
     );
-}
-
-function openLogDetail(entry: LogEntry) {
-    showCustomAlert(LogDetailModal, { entry });
 }
 
 export function openLogs() {

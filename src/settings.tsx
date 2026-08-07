@@ -124,9 +124,21 @@ export default function KettuMessageLoggerSettings() {
         <ScrollView>
             <FormSection title="General">
                 <FormRow
-                    label="Save deleted & edited messages"
-                    subLabel="Log messages that get deleted or edited"
-                    trailing={<FormSwitch value={settings.saveMessages} onValueChange={v => { settings.saveMessages = v; }} />}
+                    label="Save deleted messages"
+                    subLabel="Log messages that get deleted"
+                    trailing={<FormSwitch value={settings.saveDeletedMessages} onValueChange={v => { settings.saveDeletedMessages = v; }} />}
+                />
+                <FormDivider />
+                <FormRow
+                    label="Save ghost pings"
+                    subLabel="Log messages that pinged you or @everyone, then got deleted"
+                    trailing={<FormSwitch value={settings.saveGhostPings} onValueChange={v => { settings.saveGhostPings = v; }} />}
+                />
+                <FormDivider />
+                <FormRow
+                    label="Save edited messages"
+                    subLabel="Log messages whose content gets edited"
+                    trailing={<FormSwitch value={settings.saveEditedMessages} onValueChange={v => { settings.saveEditedMessages = v; }} />}
                 />
                 <FormDivider />
                 <FormRow
@@ -142,11 +154,6 @@ export default function KettuMessageLoggerSettings() {
                 />
                 <FormDivider />
                 <FormRow
-                    label="Cache messages from all servers"
-                    subLabel="Also log messages in servers you haven't opened"
-                    trailing={<FormSwitch value={settings.cacheAllMessages} onValueChange={v => { settings.cacheAllMessages = v; }} />}
-                />
-                <FormRow
                     label="Keep deleted messages in chat"
                     subLabel="Deleted messages stay visible (marked as deleted) until you restart the app"
                     trailing={<FormSwitch value={settings.keepMessagesInChat} onValueChange={v => { settings.keepMessagesInChat = v; }} />}
@@ -160,6 +167,12 @@ export default function KettuMessageLoggerSettings() {
                 />
                 <FormDivider />
                 <FormRow
+                    label="Cache messages from all servers"
+                    subLabel="Also log messages in servers you haven't opened"
+                    trailing={<FormSwitch value={settings.cacheAllMessages} onValueChange={v => { settings.cacheAllMessages = v; }} />}
+                />
+                <FormDivider />
+                <FormRow
                     label="Ignore bots"
                     trailing={<FormSwitch value={settings.ignoreBots} onValueChange={v => { settings.ignoreBots = v; }} />}
                 />
@@ -168,7 +181,6 @@ export default function KettuMessageLoggerSettings() {
                     label="Ignore yourself"
                     trailing={<FormSwitch value={settings.ignoreSelf} onValueChange={v => { settings.ignoreSelf = v; }} />}
                 />
-                <FormDivider />
                 <FormDivider />
                 <InputRow label="Blacklist" subLabel="User, channel or server IDs, comma separated. These are never logged." value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
                 <FormDivider />

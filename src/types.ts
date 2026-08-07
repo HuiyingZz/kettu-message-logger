@@ -48,7 +48,9 @@ export interface LogDB {
 }
 
 export interface SettingsStore {
-    saveMessages: boolean;
+    saveDeletedMessages: boolean;
+    saveEditedMessages: boolean;
+    saveGhostPings: boolean;
     saveImages: boolean;
     preserveAttachments: boolean;
     keepMessagesInChat: boolean;

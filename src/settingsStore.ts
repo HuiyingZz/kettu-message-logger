@@ -5,7 +5,9 @@ import { SettingsStore } from "./types";
 export const settings: SettingsStore = storage;
 
 export const defaults: SettingsStore = {
-    saveMessages: true,
+    saveDeletedMessages: true,
+    saveEditedMessages: true,
+    saveGhostPings: true,
     saveImages: false,
     preserveAttachments: true,
     keepMessagesInChat: true,
@@ -29,6 +31,17 @@ export function makeDefaults(obj: any, dflt: any) {
             obj[k] = v;
         }
     }
+}
+
+// v1 stored a single `saveMessages` toggle; v2+ split it into independent
+// saveDeletedMessages / saveEditedMessages / saveGhostPings. Run before
+// makeDefaults so the stored value wins over the new defaults. Ghost pings
+// were unconditionally captured in v1/v2, so saveGhostPings keeps its
+// default of true via makeDefaults.
+if (typeof settings.saveMessages === "boolean") {
+    if (settings.saveDeletedMessages == null) settings.saveDeletedMessages = settings.saveMessages;
+    if (settings.saveEditedMessages == null) settings.saveEditedMessages = settings.saveMessages;
+    try { delete (settings as any).saveMessages; } catch { /* legacy key left in place, harmless */ }
 }
 
 makeDefaults(settings, defaults);

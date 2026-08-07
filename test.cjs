@@ -38,7 +38,7 @@ const vendetta = {
         instead: (m, o, cb) => { if (m === "getMessage") getMessageCb = cb; return () => {}; },
     },
     logger: { info: () => {}, warn: () => {}, error: (m, e) => console.error("LOGERR", m, e) },
-    plugin: { storage: { saveMessages: true, saveImages: true, preserveAttachments: true, cacheAllMessages: true, ignoreBots: false, ignoreSelf: false, alwaysLogDMs: true, messageLimit: 1000, maxImageSizeKB: 3000, whitelist: "", blacklist: "" } },
+    plugin: { storage: { saveDeletedMessages: true, saveEditedMessages: true, saveImages: true, preserveAttachments: true, cacheAllMessages: true, ignoreBots: false, ignoreSelf: false, alwaysLogDMs: true, messageLimit: 1000, maxImageSizeKB: 3000, whitelist: "", blacklist: "" } },
     storage: {
         createFileBackend: () => ({
             get: async () => savedDB || { logs: [], removedAttachments: {} },
@@ -192,6 +192,70 @@ const baseMsg = {
     console.log("--- after plain delete ---");
     console.log("deleted logged:", savedDB?.logs?.some(l => l.id === "300" && l.status === "deleted"));
     console.log("total logs:", savedDB?.logs?.length);
+
+    // 6. independent toggles: deletes and edits are separately controllable
+    // 6a. edits off, deletes on
+    vendetta.plugin.storage.saveEditedMessages = false;
+    const edOff = { ...baseMsg, id: "400", content: "before" };
+    messages.set("chan1:400", { ...edOff });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...edOff } });
+    FluxDispatcher.dispatch({ type: "MESSAGE_UPDATE", message: { id: "400", channel_id: "chan1", content: "after" } });
+    await sleep(50);
+    console.log("edits off → edit not logged:", !savedDB?.logs?.some(l => l.id === "400"));
+    vendetta.plugin.storage.saveEditedMessages = true;
+
+    // 6b. deletes off (no ping) → not logged, but keep-in-chat rewrite still applies
+    vendetta.plugin.storage.saveDeletedMessages = false;
+    const delOff = { ...baseMsg, id: "500", content: "bye bye" };
+    messages.set("chan1:500", { ...delOff });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...delOff } });
+    messages.delete("chan1:500");
+    const delPayload3 = { type: "MESSAGE_DELETE", channelId: "chan1", id: "500" };
+    FluxDispatcher.dispatch(delPayload3);
+    await sleep(50);
+    console.log("deletes off → delete not logged:", !savedDB?.logs?.some(l => l.id === "500"));
+    console.log("deletes off → keep-in-chat rewrite still applied:", delPayload3.type === "MESSAGE_EDIT_FAILED_AUTOMOD");
+
+    // 6c. ghost pings on + deletes off → ghost ping still logged
+    vendetta.plugin.storage.saveGhostPings = true;
+    const gpOff = { ...baseMsg, id: "600", content: "you were pinged", mentions: [{ id: currentUserId }] };
+    messages.set("chan1:600", { ...gpOff });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...gpOff } });
+    messages.delete("chan1:600");
+    FluxDispatcher.dispatch({ type: "MESSAGE_DELETE", channelId: "chan1", id: "600" });
+    await sleep(50);
+    console.log("ghost pings on + deletes off → ghost ping logged:", savedDB?.logs?.some(l => l.id === "600" && l.status === "ghostPing"));
+    vendetta.plugin.storage.saveDeletedMessages = true;
+    vendetta.plugin.storage.saveGhostPings = false;
+
+    // 6d. ghost pings off + deletes off → the delete is not logged at all
+    vendetta.plugin.storage.saveDeletedMessages = false;
+    const gpOff2 = { ...baseMsg, id: "650", content: "pinged but ignored", mentions: [{ id: currentUserId }] };
+    messages.set("chan1:650", { ...gpOff2 });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...gpOff2 } });
+    messages.delete("chan1:650");
+    FluxDispatcher.dispatch({ type: "MESSAGE_DELETE", channelId: "chan1", id: "650" });
+    await sleep(50);
+    console.log("ghost pings off + deletes off → nothing logged:", !savedDB?.logs?.some(l => l.id === "650"));
+
+    // 6e. ghost pings off + deletes on → the ghost-ping message is NOT
+    // logged (it only follows saveGhostPings), a plain delete still is
+    vendetta.plugin.storage.saveDeletedMessages = true;
+    const gpOff3 = { ...baseMsg, id: "660", content: "pinged but ghost logging off", mentions: [{ id: currentUserId }] };
+    messages.set("chan1:660", { ...gpOff3 });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...gpOff3 } });
+    messages.delete("chan1:660");
+    FluxDispatcher.dispatch({ type: "MESSAGE_DELETE", channelId: "chan1", id: "660" });
+    await sleep(50);
+    console.log("ghost pings off + deletes on → ghost ping not logged:", !savedDB?.logs?.some(l => l.id === "660"));
+    const plainStill = { ...baseMsg, id: "670", content: "plain delete", mentions: [] };
+    messages.set("chan1:670", { ...plainStill });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...plainStill } });
+    messages.delete("chan1:670");
+    FluxDispatcher.dispatch({ type: "MESSAGE_DELETE", channelId: "chan1", id: "670" });
+    await sleep(50);
+    console.log("ghost pings off + deletes on → plain delete still logged:", savedDB?.logs?.some(l => l.id === "670" && l.status === "deleted"));
+    vendetta.plugin.storage.saveGhostPings = true;
 
     plugin.onUnload();
     console.log("ALL FUNCTIONAL TESTS DONE");

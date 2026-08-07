@@ -5,7 +5,7 @@ A feature-packed deleted & edited message logger for [Kettu](https://github.com/
 ## Features
 
 **Message logging**
-- Logs deleted & edited messages to a JSON file on disk — survives app restarts.
+- Logs deleted, edited and ghost-pinged messages to a JSON file on disk — survives app restarts. **Save deleted messages**, **Save edited messages** and **Save ghost pings** are independent toggles.
 - Ghost ping detection: catches messages that pinged you (or `@everyone`) and were deleted. Dedicated filter tab.
 - Keeps deleted messages visible in chat, greyed out and marked as deleted, until you restart the app (same trick as NoDelete).
 - Searchable logs modal — by content, author name, user/channel/guild/message ID — with filter tabs (All / Deleted / Edited / Ghost Pings), attachment thumbnails and copy buttons.

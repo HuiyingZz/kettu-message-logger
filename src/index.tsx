@@ -94,7 +94,7 @@ function onMessageUpdate(payload: any) {
 
     // --- edited content logging ---
     const newContent = newMsg.content;
-    if (settings.saveMessages && typeof newContent === "string" && newContent !== (oldMsg.content ?? "")) {
+    if (settings.saveEditedMessages && typeof newContent === "string" && newContent !== (oldMsg.content ?? "")) {
         const author = cleanupAuthor(oldMsg.author ?? newMsg.author);
         const attachments = dedupeById([
             ...(oldMsg.attachments || []).map(toSavedAttachment),
@@ -133,49 +133,54 @@ function onMessageDelete(payload: any) {
 
     const myId = getCurrentUserId();
     const ghost = isGhostPing(msg, myId);
-    if (!settings.saveMessages && !ghost) return;
 
-    const author = cleanupAuthor(msg.author);
-    const attachments = dedupeById([
-        ...(msg.attachments || []).map(toSavedAttachment),
-        ...getRemovedAttachments(id),
-    ]);
-    const entry: LogEntry = {
-        id,
-        channelId,
-        guildId: msg.guild_id,
-        authorId: author.id,
-        authorName: author.name,
-        authorAvatar: author.avatar,
-        bot: author.bot,
-        content: msg.content ?? "",
-        timestamp: msg.timestamp ?? new Date().toISOString(),
-        loggedAt: new Date().toISOString(),
-        status: ghost ? "ghostPing" : "deleted",
-        attachments,
-        mentionEveryone: msg.mention_everyone,
-        mentionedMe: ghost,
-        type: msg.type,
-    };
-    addLog(entry);
+    // Log the deletion. Deleted, edited and ghost-ping logging are three
+    // fully independent toggles — a ghost ping is a deleted message that
+    // mentioned you, so it follows saveGhostPings, not saveDeletedMessages.
+    if (ghost ? settings.saveGhostPings : settings.saveDeletedMessages) {
+        const author = cleanupAuthor(msg.author);
+        const attachments = dedupeById([
+            ...(msg.attachments || []).map(toSavedAttachment),
+            ...getRemovedAttachments(id),
+        ]);
+        const entry: LogEntry = {
+            id,
+            channelId,
+            guildId: msg.guild_id,
+            authorId: author.id,
+            authorName: author.name,
+            authorAvatar: author.avatar,
+            bot: author.bot,
+            content: msg.content ?? "",
+            timestamp: msg.timestamp ?? new Date().toISOString(),
+            loggedAt: new Date().toISOString(),
+            status: ghost ? "ghostPing" : "deleted",
+            attachments,
+            mentionEveryone: msg.mention_everyone,
+            mentionedMe: ghost,
+            type: msg.type,
+        };
+        addLog(entry);
 
-    // async: download images so they survive CDN removal
-    if (settings.saveImages) {
-        for (const a of attachments) {
-            if (!isImageAttachment(a) || a.base64) continue;
-            enqueueImageDownload(a.proxyUrl || a.url, settings.maxImageSizeKB).then(b64 => {
-                if (b64) {
-                    a.base64 = b64;
-                    persist();
-                }
-            });
+        // async: download images so they survive CDN removal
+        if (settings.saveImages) {
+            for (const a of attachments) {
+                if (!isImageAttachment(a) || a.base64) continue;
+                enqueueImageDownload(a.proxyUrl || a.url, settings.maxImageSizeKB).then(b64 => {
+                    if (b64) {
+                        a.base64 = b64;
+                        persist();
+                    }
+                });
+            }
         }
     }
 
     // Keep the message visible in chat: rewrite the DELETE event into an
     // AutoMod-intercepted-edit event (same trick as NoDelete). Discord's own
     // renderer then shows the message greyed out with a "deleted" notice
-    // instead of removing it from the channel.
+    // instead of removing it from the channel. Independent of the logging
+    // toggle — it only controls what stays on screen.
     if (settings.keepMessagesInChat && !keptDeletedIds.has(id)) {
         keptDeletedIds.add(id);
         const now = new Date();
