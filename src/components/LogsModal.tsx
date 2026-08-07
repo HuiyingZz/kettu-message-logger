@@ -7,7 +7,7 @@ import { getDB, initDB, subscribeLogs } from "../store";
 import { LogEntry, LogStatus, SavedAttachment } from "../types";
 import { isImageAttachment } from "../utils";
 
-const { View, Text, Image, FlatList, TouchableOpacity, TextInput } = ReactNative;
+const { View, Text, Image, FlatList, ScrollView, TouchableOpacity, TextInput } = ReactNative;
 
 // Kettu opens custom alerts with Discord's AlertStore.openLazy, which shows a
 // fullscreen modal that Android's back button doesn't dismiss. Close it via
