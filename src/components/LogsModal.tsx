@@ -35,83 +35,6 @@ function closeLogsModal() {
     } catch { /* noop */ }
 }
 
-// Safely navigate to channel AND jump to message using Discord's internal
-// Flux actions / channel stores without passing raw /channels/... URLs.
-// Calls both selectChannel (to switch UI view) AND jumpToMessage (to fetch & scroll).
-function navigateToMessage(entry: LogEntry) {
-    // 1. Dismiss log modal overlay first
-    closeLogsModal();
-
-    // 2. Select channel to switch active channel view in Discord UI
-    try {
-        const channelActions = metro.findByProps("selectChannel");
-        if (channelActions?.selectChannel) {
-            try {
-                channelActions.selectChannel({
-                    guildId: entry.guildId || "@me",
-                    channelId: entry.channelId,
-                    messageId: entry.id,
-                });
-            } catch {
-                try {
-                    channelActions.selectChannel(entry.guildId || null, entry.channelId, entry.id);
-                } catch {
-                    channelActions.selectChannel(entry.channelId, entry.id);
-                }
-            }
-        }
-    } catch { /* noop */ }
-
-    // 3. Transition router view
-    try {
-        const router = metro.findByProps("transitionToGuild", "transitionToChannel");
-        if (router?.transitionToGuild) {
-            router.transitionToGuild({
-                guildId: entry.guildId || "@me",
-                channelId: entry.channelId,
-                messageId: entry.id,
-            });
-        } else if (router?.transitionToChannel) {
-            router.transitionToChannel({
-                channelId: entry.channelId,
-                messageId: entry.id,
-            });
-        }
-    } catch { /* noop */ }
-
-    // 4. Trigger jumpToMessage to fetch & scroll to message
-    try {
-        const messageActions = metro.findByProps("jumpToMessage");
-        if (messageActions?.jumpToMessage) {
-            try {
-                messageActions.jumpToMessage({
-                    channelId: entry.channelId,
-                    messageId: entry.id,
-                    flash: true,
-                });
-            } catch {
-                messageActions.jumpToMessage(entry.channelId, entry.id);
-            }
-        }
-    } catch { /* noop */ }
-
-    // 5. Dispatch raw Flux actions as universal fallback
-    try {
-        FluxDispatcher.dispatch({
-            type: "CHANNEL_SELECT",
-            guildId: entry.guildId || null,
-            channelId: entry.channelId,
-            messageId: entry.id,
-        });
-        FluxDispatcher.dispatch({
-            type: "JUMP_TO_MESSAGE",
-            channelId: entry.channelId,
-            messageId: entry.id,
-            flash: true,
-        });
-    } catch { /* noop */ }
-}
-
 const STATUS_LABELS: Record<LogStatus, string> = {
     deleted: "Deleted",
     edited: "Edited",
@@ -266,13 +189,12 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
     const actionBtn = { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8, marginBottom: 8 };
     const actionText = { color: textColor, fontWeight: "700" as const };
 
-    // Leave the logs overlay and switch to the channel/message using Discord Flux actions
-    const jumpToMessage = () => {
-        try {
-            navigateToMessage(entry);
-        } catch {
-            showToast("Couldn't jump to message");
-        }
+    // Copy message link using Discord format: https://discord.com/channels/guildId/channelId/messageId
+    const copyMessageLink = () => {
+        const guildId = entry.guildId || "@me";
+        const link = `https://discord.com/channels/${guildId}/${entry.channelId}/${entry.id}`;
+        clipboard.setString(link);
+        showToast("Message link copied");
     };
 
     return (
@@ -350,10 +272,10 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
                     <Text style={actionText}>Copy user ID</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                    onPress={jumpToMessage}
+                    onPress={copyMessageLink}
                     style={[actionBtn, { backgroundColor: "#5865f2" }]}
                 >
-                    <Text style={[actionText, { color: "#fff" }]}>Jump to message</Text>
+                    <Text style={[actionText, { color: "#fff" }]}>Copy Link</Text>
                 </TouchableOpacity>
             </View>
         </View>
