@@ -130,12 +130,6 @@ export default function KettuMessageLoggerSettings() {
                 />
                 <FormDivider />
                 <FormRow
-                    label="Save ghost pings"
-                    subLabel="Log messages that pinged you or @everyone, then got deleted"
-                    trailing={<FormSwitch value={settings.saveGhostPings} onValueChange={v => { settings.saveGhostPings = v; }} />}
-                />
-                <FormDivider />
-                <FormRow
                     label="Save edited messages"
                     subLabel="Log messages whose content gets edited"
                     trailing={<FormSwitch value={settings.saveEditedMessages} onValueChange={v => { settings.saveEditedMessages = v; }} />}
@@ -158,17 +152,24 @@ export default function KettuMessageLoggerSettings() {
                     subLabel="Deleted messages stay visible (marked as deleted) until you restart the app"
                     trailing={<FormSwitch value={settings.keepMessagesInChat} onValueChange={v => { settings.keepMessagesInChat = v; }} />}
                 />
+                <FormDivider />
+                <FormRow
+                    label="Save ghost pings"
+                    subLabel="Log messages that pinged you or @everyone, then got deleted"
+                    trailing={<FormSwitch value={settings.saveGhostPings} onValueChange={v => { settings.saveGhostPings = v; }} />}
+                />
             </FormSection>
 
             <FormSection title="Filters">
                 <FormRow
-                    label="Always log DMs"
+                    label="Log all DMs"
+                    subLabel="Log messages from DMs even when they aren't whitelisted"
                     trailing={<FormSwitch value={settings.alwaysLogDMs} onValueChange={v => { settings.alwaysLogDMs = v; }} />}
                 />
                 <FormDivider />
                 <FormRow
-                    label="Cache messages from all servers"
-                    subLabel="Also log messages in servers you haven't opened"
+                    label="Log all servers"
+                    subLabel="Only covers channels Discord delivers events for (your current channel + subscribed ones); can't retroactively fetch arbitrary channels."
                     trailing={<FormSwitch value={settings.cacheAllMessages} onValueChange={v => { settings.cacheAllMessages = v; }} />}
                 />
                 <FormDivider />
@@ -182,7 +183,7 @@ export default function KettuMessageLoggerSettings() {
                     trailing={<FormSwitch value={settings.ignoreSelf} onValueChange={v => { settings.ignoreSelf = v; }} />}
                 />
                 <FormDivider />
-                <InputRow label="Blacklist" subLabel="User, channel or server IDs, comma separated. These are never logged." value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
+                <InputRow label="Blacklist" subLabel="Enter user, channel or server IDs, comma separated. This list is overridden by the whitelist." value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
                 <FormDivider />
                 <InputRow label="Whitelist" subLabel="Always log these users/channels/servers. Overrides the blacklist." value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
             </FormSection>

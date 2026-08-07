@@ -17,7 +17,7 @@ A feature-packed deleted & edited message logger for [Kettu](https://github.com/
 
 **Filtering & data**
 - Blacklist / whitelist by user, channel or server ID (whitelist overrides blacklist).
-- Ignore bots, ignore yourself, always log DMs, cache messages from all servers.
+- Ignore bots, ignore yourself, log all DMs, log all servers.
 - Message limit (0 = unlimited) and max cached image size, so base64 blobs don't balloon the log file.
 
 ## Upstreams & licensing
@@ -65,7 +65,7 @@ If the whole message is later deleted, CDN links die, so enable **Save deleted i
 
 ## Notes / limitations
 
-- "Cache messages from all servers" only covers channels Discord actually delivers events for (your current channel + subscribed channels). It cannot retroactively fetch arbitrary channels like the desktop Vencord plugin can.
+- "Log all servers" only covers channels Discord actually delivers events for (your current channel + subscribed channels). It cannot retroactively fetch arbitrary channels like the desktop Vencord plugin can.
 - Logs are stored in one JSON file in Kettu's documents directory (`kettu-message-logger.json`). Base64-cached images count towards your message limit — keep `maxImageSizeKB` reasonable.
 - Attachment preservation depends on `MessageStore.getMessage` — if Discord heavily refactors the store internals in a future version, the patch may need updating.
 - Rows written by plugin versions before the URL fallback fix are repaired automatically on load (url filled from `proxy_url`, unusable rows dropped).
