@@ -119,7 +119,7 @@ const baseMsg = {
     console.log("ghost ping logged:", gp?.status === "ghostPing" && gp?.mentionedMe === true);
     console.log("image base64 cached:", Boolean(gp?.attachments?.some(a => a.id === "att1" && a.base64)));
 
-    // 4a. attachments without a url must NOT be merged back (Discord renderer crashes on undefined url)
+    // 4a. attachments without a url must NOT be persisted (they'd crash the renderer)
     const brokenMsg = {
         id: "250", channel_id: "chan1", guild_id: "guild1",
         content: "text with weird attachment", timestamp: "2024-01-01T00:00:00.000Z",
@@ -136,13 +136,40 @@ const baseMsg = {
     await sleep(50);
     const brokenPreserved = savedDB?.removedAttachments?.["250"] || [];
     console.log("url-less attachment filtered out:", brokenPreserved.length === 0);
-    // legacy data with a url-less attachment must not be merged by the patch
-    savedDB = { logs: [], removedAttachments: { "999": [{ id: "legacyBad", url: undefined, proxyUrl: undefined, filename: "x.png" }] } };
-    messages.set("chan1:999", { id: "999", channel_id: "chan1", guild_id: "guild1", attachments: [], content: "", author: { id: "user1", username: "Alice" } });
-    const get999 = MessageStore.getMessage("chan1", "999");
-    console.log("legacy bad attachment not merged:", (get999?.attachments?.length || 0) === 0);
 
-    // 4b. ignore-self must skip own edits
+    // 4b. legacy rows loaded from disk must be sanitized by the load-time migration:
+    //   - rows with proxyUrl (or proxy_url) but no url get url filled in → still merged & renderable
+    //   - completely url-less rows are dropped and never merged (this was the crash)
+    savedDB = savedDB || { logs: [], removedAttachments: {} };
+    savedDB.removedAttachments = savedDB.removedAttachments || {};
+    savedDB.removedAttachments["999"] = [{ id: "legacyBad", url: undefined, proxyUrl: undefined, proxy_url: undefined, filename: "x.png" }];
+    savedDB.removedAttachments["998"] = [{ id: "legacyProxy", url: undefined, proxyUrl: "https://media.discordapp.net/attachments/1/1/legacy.png", filename: "legacy.png", width: 100, height: 100, contentType: "image/png" }];
+    savedDB.removedAttachments["997"] = [{ id: "legacySnake", url: undefined, proxy_url: "https://media.discordapp.net/attachments/1/1/snake.png", filename: "snake.png", contentType: "image/png" }];
+    messages.set("chan1:999", { id: "999", channel_id: "chan1", guild_id: "guild1", attachments: [], content: "", author: { id: "user1", username: "Alice" } });
+    messages.set("chan1:998", { id: "998", channel_id: "chan1", guild_id: "guild1", attachments: [], content: "", author: { id: "user1", username: "Alice" } });
+    messages.set("chan1:997", { id: "997", channel_id: "chan1", guild_id: "guild1", attachments: [], content: "", author: { id: "user1", username: "Alice" } });
+
+    // fresh plugin session so the legacy log file is actually read & sanitized on load
+    plugin.onUnload();
+    const raw2 = new Function("vendetta", `"use strict"; return ${code}`)(vendetta);
+    const plugin2 = raw2.default ?? raw2;
+    plugin2.onLoad();
+    await sleep(50);
+
+    const get999b = MessageStore.getMessage("chan1", "999");
+    const get998b = MessageStore.getMessage("chan1", "998");
+    const get997b = MessageStore.getMessage("chan1", "997");
+    const m998 = (get998b?.attachments || []).find(a => a.id === "legacyProxy");
+    const m997 = (get997b?.attachments || []).find(a => a.id === "legacySnake");
+    console.log("legacy completely-url-less row dropped:", (get999b?.attachments?.length || 0) === 0);
+    console.log("legacy proxyUrl-only row merged with url filled:", Boolean(m998?.url) && m998.url === "https://media.discordapp.net/attachments/1/1/legacy.png");
+    console.log("merged row has snake_case proxy_url/content_type:", m998?.proxy_url === "https://media.discordapp.net/attachments/1/1/legacy.png" && m998?.content_type === "image/png");
+    console.log("legacy proxy_url-only row merged:", Boolean(m997?.url) && m997.url === "https://media.discordapp.net/attachments/1/1/snake.png");
+    const again998 = MessageStore.getMessage("chan1", "998");
+    console.log("no duplicate merge on repeated getMessage:", (again998?.attachments || []).filter(a => a.id === "legacyProxy").length === 1);
+    plugin2.onUnload();
+
+    // 4c. ignore-self must skip own edits
     vendetta.plugin.storage.ignoreSelf = true;
     const mine = { ...baseMsg, id: "150", content: "my message", author: { id: currentUserId, username: "Me", avatar: "x", bot: false } };
     messages.set("chan1:150", { ...mine });

@@ -13,7 +13,7 @@ import {
     isDBReady,
     persist,
 } from "./store";
-import { LogEntry } from "./types";
+import { LogEntry, SavedAttachment } from "./types";
 import {
     cleanupAuthor,
     dedupeById,
@@ -23,6 +23,7 @@ import {
     isImageAttachment,
     shouldCache,
     shouldIgnore,
+    toRenderableAttachment,
     toSavedAttachment,
 } from "./utils";
 
@@ -233,20 +234,40 @@ function setupPreservePatch() {
         logger.warn("MessageStore unavailable — attachment preservation disabled");
         return;
     }
+
+    // Converted DB entries, cached per message id so repeated getMessage calls
+    // hand Discord's renderer the same object references (no duplicates).
+    const mergedCache = new Map<string, SavedAttachment[]>();
+
     unpatches.push(patcher.instead("getMessage", MS, (args: any[], orig: Function) => {
         const ret = orig(...args);
         if (!ret?.id) return ret;
         try {
             const removed = getRemovedAttachments(ret.id);
             if (!removed.length) return ret;
-            // Only merge attachments that actually have a renderable URL — Discord's
-            // transformMessageAttachments calls attachment.url.endsWith() and crashes
-            // on undefined.
-            const usable = removed.filter(r => r?.url || r?.proxyUrl);
+
+            // Only merge attachments that are safe for Discord's renderer: every
+            // entry gets a non-empty string `url` (falling back to proxy_url) plus
+            // snake_case `proxy_url` / `content_type`. transformMessageAttachments
+            // does attachment.url.endsWith(...) and crashes on undefined — legacy
+            // DB rows saved before the url fallback had url === undefined while
+            // proxyUrl was set, which crashed the whole chat render.
+            let usable = mergedCache.get(ret.id);
+            if (!usable || usable.length !== removed.length || removed.some((r, i) => r?.id !== usable[i]?.id)) {
+                usable = [];
+                for (const r of removed) {
+                    const conv = toRenderableAttachment(r);
+                    if (conv?.id && conv.url) usable.push(conv);
+                }
+                mergedCache.set(ret.id, usable);
+            }
             if (!usable.length) return ret;
+
             const cur = ret.attachments;
-            if (Array.isArray(cur) && usable.every(r => cur.includes(r))) return ret;
-            ret.attachments = [...(Array.isArray(cur) ? cur : []), ...usable];
+            const curIds = new Set(Array.isArray(cur) ? cur.map((c: any) => c?.id).filter(Boolean) : []);
+            const toAdd = usable.filter(r => !curIds.has(r.id));
+            if (!toAdd.length) return ret;
+            ret.attachments = [...(Array.isArray(cur) ? cur : []), ...toAdd];
         } catch (e) {
             logger.error("preserve patch error", e);
         }

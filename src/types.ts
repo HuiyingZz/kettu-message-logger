@@ -4,11 +4,15 @@ export interface SavedAttachment {
     id: string;
     url: string;
     proxyUrl?: string;
+    /** snake_case variant Discord's renderer reads for the actual image source */
+    proxy_url?: string;
+    contentType?: string;
+    /** snake_case variant Discord's renderer reads */
+    content_type?: string;
     filename: string;
     size?: number;
     width?: number;
     height?: number;
-    contentType?: string;
     /** base64 data URI, only when the image was downloaded for safekeeping */
     base64?: string;
 }

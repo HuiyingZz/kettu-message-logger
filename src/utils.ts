@@ -35,6 +35,44 @@ export function toSavedAttachment(a: any): SavedAttachment {
     };
 }
 
+function firstUrl(a: any, ...keys: string[]): string {
+    for (const k of keys) {
+        const v = a?.[k];
+        if (typeof v === "string" && v.trim().length > 0) return v;
+    }
+    return "";
+}
+
+/**
+ * Convert a saved/legacy attachment into the shape Discord's attachment
+ * renderer expects for `message.attachments`. Guarantees:
+ *  - `url` is a non-empty string (falls back to proxy_url / proxyUrl) —
+ *    Discord's transformMessageAttachments calls attachment.url.endsWith()
+ *    and crashes on undefined.
+ *  - snake_case `proxy_url` / `content_type` are present — Discord's Image
+ *    component reads those to actually load the file.
+ * Returns null for non-objects or attachments that have no usable URL at all.
+ */
+export function toRenderableAttachment(a: any): SavedAttachment | null {
+    if (!a || typeof a !== "object") return null;
+    const url = firstUrl(a, "url", "proxyUrl", "proxy_url");
+    if (!url) return null;
+    const proxyUrl = firstUrl(a, "proxyUrl", "proxy_url") || url;
+    return {
+        id: a.id,
+        url,
+        proxyUrl,
+        proxy_url: proxyUrl,
+        contentType: a.content_type || a.contentType,
+        content_type: a.content_type || a.contentType,
+        filename: a.filename ?? "attachment",
+        size: a.size,
+        width: a.width,
+        height: a.height,
+        base64: a.base64,
+    };
+}
+
 export function isImageAttachment(a: SavedAttachment): boolean {
     if (!a) return false;
     const ct = a.contentType || "";

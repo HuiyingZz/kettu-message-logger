@@ -2,7 +2,8 @@ import { logger } from "@vendetta";
 import { createFileBackend } from "@vendetta/storage";
 
 import { settings } from "./settingsStore";
-import { LogDB, LogEntry } from "./types";
+import { toRenderableAttachment } from "./utils";
+import { LogDB, LogEntry, SavedAttachment } from "./types";
 
 const DB_FILE = "kettu-message-logger.json";
 const backend = createFileBackend(DB_FILE, { logs: [], removedAttachments: {} } as LogDB);
@@ -19,6 +20,28 @@ export function isDBReady(): boolean {
     return ready;
 }
 
+/**
+ * Repair attachment rows loaded from disk. Older plugin versions persisted
+ * attachments with `url: undefined` (no fallback), which crashed Discord's
+ * renderer (attachment.url.endsWith) once they were merged back into a message.
+ * Fill `url` from proxy_url / proxyUrl and drop rows that have no usable URL
+ * or no id (they can't be rendered or deduplicated anyway).
+ */
+function sanitizeRemovedAttachments(data: any): Record<string, SavedAttachment[]> {
+    const out: Record<string, SavedAttachment[]> = {};
+    if (!data || typeof data !== "object") return out;
+    for (const [messageId, list] of Object.entries(data)) {
+        if (!Array.isArray(list)) continue;
+        const clean: SavedAttachment[] = [];
+        for (const raw of list) {
+            const conv = toRenderableAttachment(raw);
+            if (conv?.id && conv.url) clean.push(conv);
+        }
+        if (clean.length) out[messageId] = clean;
+    }
+    return out;
+}
+
 /** Load the log file. Safe to call multiple times — only loads once. */
 export function initDB(): Promise<void> {
     if (ready) return Promise.resolve();
@@ -26,9 +49,7 @@ export function initDB(): Promise<void> {
         .then((data: any) => {
             if (data && typeof data === "object") {
                 db.logs = Array.isArray(data.logs) ? data.logs : [];
-                db.removedAttachments = (data.removedAttachments && typeof data.removedAttachments === "object")
-                    ? data.removedAttachments
-                    : {};
+                db.removedAttachments = sanitizeRemovedAttachments(data.removedAttachments);
             }
             ready = true;
         })
