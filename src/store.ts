@@ -1,0 +1,100 @@
+import { logger } from "@vendetta";
+import { createFileBackend } from "@vendetta/storage";
+
+import { settings } from "./settingsStore";
+import { LogDB, LogEntry } from "./types";
+
+const DB_FILE = "kettu-message-logger.json";
+const backend = createFileBackend(DB_FILE, { logs: [], removedAttachments: {} } as LogDB);
+
+let db: LogDB = { logs: [], removedAttachments: {} };
+let ready = false;
+let writeChain: Promise<unknown> = Promise.resolve();
+
+export function getDB(): LogDB {
+    return db;
+}
+
+export function isDBReady(): boolean {
+    return ready;
+}
+
+/** Load the log file. Safe to call multiple times — only loads once. */
+export function initDB(): Promise<void> {
+    if (ready) return Promise.resolve();
+    return backend.get()
+        .then((data: any) => {
+            if (data && typeof data === "object") {
+                db.logs = Array.isArray(data.logs) ? data.logs : [];
+                db.removedAttachments = (data.removedAttachments && typeof data.removedAttachments === "object")
+                    ? data.removedAttachments
+                    : {};
+            }
+            ready = true;
+        })
+        .catch(e => {
+            logger.error("Failed to load log file, starting fresh", e);
+            ready = true;
+        });
+}
+
+/** Serialised, debounced-ish write. Safe to call from any event handler. */
+export function persist(): void {
+    const snapshot = db;
+    writeChain = writeChain
+        .then(() => backend.set(snapshot))
+        .catch(e => logger.error("Failed to save log file", e));
+}
+
+export function addLog(entry: LogEntry): void {
+    db.logs.unshift(entry);
+    const limit = settings.messageLimit;
+    if (limit > 0 && db.logs.length > limit) {
+        db.logs.length = limit;
+    }
+    persist();
+}
+
+export function addRemovedAttachments(messageId: string, attachments: LogEntry["attachments"]): void {
+    if (!messageId || !attachments.length) return;
+    const list = db.removedAttachments[messageId] || [];
+    for (const a of attachments) {
+        if (!a?.id || list.some(x => x.id === a.id)) continue;
+        list.push(a);
+    }
+    db.removedAttachments[messageId] = list;
+    persist();
+}
+
+export function getRemovedAttachments(messageId: string): LogEntry["attachments"] {
+    return db.removedAttachments[messageId] || [];
+}
+
+export function clearLogs(): void {
+    db.logs = [];
+    db.removedAttachments = {};
+    persist();
+}
+
+// ---------- in-memory message cache (for delete/edit recovery) ----------
+
+const MAX_CACHE = 3000;
+const messageCache = new Map<string, any>();
+
+const cacheKey = (channelId: string, messageId: string) => `${channelId}:${messageId}`;
+
+export function cacheMessage(msg: any): void {
+    if (!msg?.id || !msg.channel_id) return;
+    messageCache.set(cacheKey(msg.channel_id, msg.id), msg);
+    if (messageCache.size > MAX_CACHE) {
+        const oldest = messageCache.keys().next().value;
+        if (oldest !== undefined) messageCache.delete(oldest);
+    }
+}
+
+export function getCachedMessage(channelId: string, messageId: string): any {
+    return messageCache.get(cacheKey(channelId, messageId));
+}
+
+/** Access `settings` re-export so other modules can import it from one place if needed */
+export { settings };

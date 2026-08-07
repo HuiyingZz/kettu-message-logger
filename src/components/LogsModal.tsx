@@ -1,0 +1,311 @@
+import { ui } from "@vendetta";
+import { clipboard, moment, React, ReactNative } from "@vendetta/metro/common";
+import { alerts } from "@vendetta/ui/alerts";
+import { showToast } from "@vendetta/ui/toasts";
+
+import { getDB, initDB } from "../store";
+import { LogEntry, LogStatus, SavedAttachment } from "../types";
+import { isImageAttachment } from "../utils";
+
+const { View, Text, Image, ScrollView, TouchableOpacity, TextInput } = ReactNative;
+
+const STATUS_LABELS: Record<LogStatus, string> = {
+    deleted: "Deleted",
+    edited: "Edited",
+    ghostPing: "Ghost Ping",
+};
+
+const STATUS_COLORS: Record<LogStatus, string> = {
+    deleted: "#f23f43",
+    edited: "#f0b232",
+    ghostPing: "#23a55a",
+};
+
+function sc(name: string, fallback: string): string {
+    try {
+        const v = (ui.semanticColors as any)?.[name];
+        if (typeof v === "string") return v;
+        if (v && typeof v === "object" && v.color) return v.color;
+    } catch { /* noop */ }
+    return fallback;
+}
+
+function fmtTime(ts?: string): string {
+    if (!ts) return "—";
+    const m = moment(ts);
+    return m.isValid() ? m.format("MMM D, HH:mm:ss") : ts;
+}
+
+// ---------------------------------------------------------------- thumbnails
+
+function AttachmentThumb({ a, size = 72, onPress }: { a: SavedAttachment; size?: number; onPress?: () => void }) {
+    if (!isImageAttachment(a) || (!a.base64 && !a.proxyUrl && !a.url)) return null;
+    return (
+        <TouchableOpacity onPress={onPress} style={{ marginRight: 6, marginTop: 6 }}>
+            <Image
+                source={{ uri: a.base64 || a.proxyUrl || a.url }}
+                style={{ width: size, height: size, borderRadius: 6, backgroundColor: "#000" }}
+                resizeMode="cover"
+            />
+        </TouchableOpacity>
+    );
+}
+
+// ---------------------------------------------------------------- row
+
+function LogRow({ entry, onPress }: { entry: LogEntry; onPress: () => void }) {
+    const textColor = sc("TEXT_NORMAL", "#dbdee1");
+    const muted = sc("TEXT_MUTED", "#949ba4");
+    const rowBg = sc("BACKGROUND_SECONDARY", "#2b2d31");
+
+    return (
+        <TouchableOpacity onPress={onPress} style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+                {entry.authorAvatar ? (
+                    <Image source={{ uri: entry.authorAvatar }} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }} />
+                ) : (
+                    <View style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, backgroundColor: rowBg, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ color: muted, fontSize: 11, fontWeight: "700" }}>{(entry.authorName || "?").charAt(0).toUpperCase()}</Text>
+                    </View>
+                )}
+                <Text style={{ color: textColor, fontWeight: "700", fontSize: 14, flexShrink: 1 }} numberOfLines={1}>{entry.authorName}</Text>
+                {entry.bot ? <Text style={{ color: muted, fontSize: 11, marginLeft: 4 }}>BOT</Text> : null}
+                <Text style={{ color: muted, fontSize: 12, marginLeft: 8 }} numberOfLines={1}>{fmtTime(entry.loggedAt)}</Text>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+                <Text style={{ color: textColor, fontSize: 14, flex: 1 }} numberOfLines={3}>
+                    {entry.content || (entry.status === "edited" ? "(content removed)" : "(no text)")}
+                </Text>
+                <View style={{ backgroundColor: STATUS_COLORS[entry.status] + "22", borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, marginLeft: 8 }}>
+                    <Text style={{ color: STATUS_COLORS[entry.status], fontSize: 11, fontWeight: "700" }}>{STATUS_LABELS[entry.status]}</Text>
+                </View>
+            </View>
+            {entry.attachments.length > 0 ? (
+                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                    {entry.attachments.slice(0, 6).map(a => (
+                        <AttachmentThumb key={a.id} a={a} onPress={() => openAttachment(a)} />
+                    ))}
+                    {entry.attachments.length > 6 ? (
+                        <Text style={{ color: muted, fontSize: 12, alignSelf: "center", marginLeft: 4 }}>+{entry.attachments.length - 6}</Text>
+                    ) : null}
+                </View>
+            ) : null}
+        </TouchableOpacity>
+    );
+}
+
+// ---------------------------------------------------------------- attachment viewer
+
+function AttachmentViewer({ a }: { a: SavedAttachment }) {
+    const uri = a.base64 || a.proxyUrl || a.url;
+    const bg = sc("BACKGROUND_PRIMARY", "#1e1f22");
+    const textColor = sc("TEXT_NORMAL", "#dbdee1");
+    const muted = sc("TEXT_MUTED", "#949ba4");
+
+    return (
+        <View style={{ backgroundColor: bg }}>
+            {isImageAttachment(a) ? (
+                <Image source={{ uri }} style={{ width: "100%", height: 320 }} resizeMode="contain" />
+            ) : (
+                <View style={{ padding: 24, alignItems: "center" }}>
+                    <Text style={{ color: textColor, fontSize: 16 }}>{a.filename}</Text>
+                </View>
+            )}
+            <Text style={{ color: muted, fontSize: 12, textAlign: "center", paddingHorizontal: 12, paddingTop: 6 }} numberOfLines={1}>
+                {a.filename}{a.size ? ` · ${(a.size / 1024).toFixed(0)} KB` : ""}
+            </Text>
+            <View style={{ flexDirection: "row", justifyContent: "center", padding: 12 }}>
+                <TouchableOpacity
+                    onPress={() => { clipboard.setString(a.url || uri); showToast("Attachment URL copied"); }}
+                    style={{ backgroundColor: "#5865f2", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8, marginRight: 8 }}
+                >
+                    <Text style={{ color: "#fff", fontWeight: "700" }}>Copy URL</Text>
+                </TouchableOpacity>
+                {a.base64 ? (
+                    <TouchableOpacity
+                        onPress={() => { clipboard.setString(a.base64); showToast("Cached image copied (base64)"); }}
+                        style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8 }}
+                    >
+                        <Text style={{ color: textColor, fontWeight: "700" }}>Copy cached</Text>
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+        </View>
+    );
+}
+
+export function openAttachment(a: SavedAttachment) {
+    alerts.showCustomAlert(AttachmentViewer, { a });
+}
+
+// ---------------------------------------------------------------- detail
+
+function LogDetailModal({ entry }: { entry: LogEntry }) {
+    const bg = sc("BACKGROUND_PRIMARY", "#1e1f22");
+    const textColor = sc("TEXT_NORMAL", "#dbdee1");
+    const muted = sc("TEXT_MUTED", "#949ba4");
+
+    return (
+        <View style={{ backgroundColor: bg }}>
+            <ScrollView style={{ maxHeight: 420 }}>
+                <View style={{ padding: 16 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+                        <Text style={{ color: textColor, fontWeight: "700", fontSize: 16, flex: 1 }} numberOfLines={1}>{entry.authorName}</Text>
+                        <Text style={{ color: STATUS_COLORS[entry.status], fontWeight: "700", fontSize: 13 }}>{STATUS_LABELS[entry.status]}</Text>
+                    </View>
+                    <Text style={{ color: muted, fontSize: 12, marginBottom: 8 }}>{fmtTime(entry.loggedAt)}</Text>
+
+                    {entry.previousContent != null ? (
+                        <View style={{ marginBottom: 8 }}>
+                            <Text style={{ color: muted, fontSize: 12, marginBottom: 2 }}>Before:</Text>
+                            <Text style={{ color: textColor, fontSize: 14 }}>{entry.previousContent || "(no text)"}</Text>
+                        </View>
+                    ) : null}
+                    {entry.newContent != null ? (
+                        <View style={{ marginBottom: 8 }}>
+                            <Text style={{ color: muted, fontSize: 12, marginBottom: 2 }}>After:</Text>
+                            <Text style={{ color: textColor, fontSize: 14 }}>{entry.newContent || "(no text)"}</Text>
+                        </View>
+                    ) : null}
+                    {entry.previousContent == null && entry.newContent == null ? (
+                        <Text style={{ color: textColor, fontSize: 14, marginBottom: 8 }}>{entry.content || "(no text)"}</Text>
+                    ) : null}
+
+                    {entry.mentionEveryone || entry.mentionedMe ? (
+                        <View style={{ marginBottom: 8 }}>
+                            {entry.mentionEveryone ? <Text style={{ color: "#f0b232", fontSize: 12 }}>@everyone</Text> : null}
+                            {entry.mentionedMe ? <Text style={{ color: "#f23f43", fontSize: 12 }}>You were mentioned</Text> : null}
+                        </View>
+                    ) : null}
+
+                    <Text style={{ color: muted, fontSize: 11 }}>Channel: {entry.channelId}{entry.guildId ? ` · Guild: ${entry.guildId}` : ""}</Text>
+                    <Text style={{ color: muted, fontSize: 11, marginTop: 2 }}>Message ID: {entry.id}</Text>
+
+                    {entry.attachments.length ? (
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
+                            {entry.attachments.map(a => (
+                                <AttachmentThumb key={a.id} a={a} size={96} onPress={() => openAttachment(a)} />
+                            ))}
+                        </View>
+                    ) : null}
+                </View>
+            </ScrollView>
+            <View style={{ flexDirection: "row", padding: 12 }}>
+                <TouchableOpacity
+                    onPress={() => { clipboard.setString(entry.content || ""); showToast("Content copied"); }}
+                    style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8 }}
+                >
+                    <Text style={{ color: textColor, fontWeight: "700" }}>Copy text</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => { clipboard.setString(entry.id); showToast("Message ID copied"); }}
+                    style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 }}
+                >
+                    <Text style={{ color: textColor, fontWeight: "700" }}>Copy ID</Text>
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+}
+
+// ---------------------------------------------------------------- main modal
+
+type Filter = "all" | LogStatus;
+
+function LogsModal() {
+    const [, force] = React.useReducer((x: number) => x + 1, 0);
+    const [query, setQuery] = React.useState("");
+    const [filter, setFilter] = React.useState<Filter>("all");
+
+    React.useEffect(() => {
+        let alive = true;
+        initDB().then(() => { if (alive) force(); });
+        return () => { alive = false; };
+    }, []);
+
+    const db = getDB();
+    const logs = React.useMemo(() => {
+        let list = db.logs;
+        if (filter !== "all") {
+            const want = filter;
+            list = list.filter(l => l.status === want);
+        }
+        if (query.trim()) {
+            const q = query.trim().toLowerCase();
+            list = list.filter(l =>
+                (l.content || "").toLowerCase().includes(q) ||
+                (l.authorName || "").toLowerCase().includes(q) ||
+                l.authorId?.includes(q) ||
+                l.channelId?.includes(q) ||
+                l.guildId?.includes(q) ||
+                l.id?.includes(q)
+            );
+        }
+        return list;
+    }, [db, db.logs, filter, query]);
+
+    const bg = sc("BACKGROUND_PRIMARY", "#1e1f22");
+    const textColor = sc("TEXT_NORMAL", "#dbdee1");
+    const muted = sc("TEXT_MUTED", "#949ba4");
+    const inputBg = sc("BACKGROUND_TERTIARY", "#111214");
+
+    const filters: { key: Filter; label: string }[] = [
+        { key: "all", label: "All" },
+        { key: "deleted", label: "Deleted" },
+        { key: "edited", label: "Edited" },
+        { key: "ghostPing", label: "Ghost Pings" },
+    ];
+
+    return (
+        <View style={{ backgroundColor: bg }}>
+            <Text style={{ color: textColor, fontSize: 18, fontWeight: "800", paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8 }}>
+                Message Logs ({db.logs.length})
+            </Text>
+
+            <View style={{ flexDirection: "row", paddingHorizontal: 14, marginBottom: 8 }}>
+                {filters.map(f => {
+                    const active = filter === f.key;
+                    return (
+                        <TouchableOpacity
+                            key={f.key}
+                            onPress={() => setFilter(f.key)}
+                            style={{ backgroundColor: active ? "#5865f2" : "rgba(255,255,255,0.08)", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, marginRight: 6 }}
+                        >
+                            <Text style={{ color: active ? "#fff" : textColor, fontSize: 13, fontWeight: "700" }}>{f.label}</Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+
+            <View style={{ paddingHorizontal: 14, marginBottom: 8 }}>
+                <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Search content, user, channel, IDs…"
+                    placeholderTextColor={muted}
+                    style={{ backgroundColor: inputBg, color: textColor, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 }}
+                />
+            </View>
+
+            {logs.length === 0 ? (
+                <View style={{ padding: 40, alignItems: "center" }}>
+                    <Text style={{ color: muted, fontSize: 14 }}>No logs yet{query ? " matching your search" : ""}</Text>
+                </View>
+            ) : (
+                <ScrollView style={{ maxHeight: 380 }}>
+                    {logs.map(entry => (
+                        <LogRow key={entry.loggedAt + entry.id} entry={entry} onPress={() => openLogDetail(entry)} />
+                    ))}
+                </ScrollView>
+            )}
+        </View>
+    );
+}
+
+function openLogDetail(entry: LogEntry) {
+    alerts.showCustomAlert(LogDetailModal, { entry });
+}
+
+export function openLogs() {
+    alerts.showCustomAlert(LogsModal, {});
+}

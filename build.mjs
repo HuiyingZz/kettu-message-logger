@@ -1,0 +1,41 @@
+import { createHash } from "node:crypto";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+
+import esbuild from "rollup-plugin-esbuild";
+import { rollup } from "rollup";
+
+const manifest = JSON.parse(await readFile("./manifest.json", "utf8"));
+
+const bundle = await rollup({
+    input: "./src/index.tsx",
+    onwarn(warning) {
+        if (warning.code === "UNRESOLVED_IMPORT" && warning.exporter?.includes("@vendetta")) return;
+        console.warn("[warn]", warning.toString());
+    },
+    plugins: [esbuild({
+        minify: true,
+        target: "es2020",
+        jsx: "transform",
+    })],
+});
+
+await mkdir("./dist", { recursive: true });
+await bundle.write({
+    file: "./dist/index.js",
+    globals(id) {
+        // @vendetta/foo/bar -> vendetta.foo.bar
+        if (id.startsWith("@vendetta")) return id.substring(1).replace(/\//g, ".");
+        return null;
+    },
+    format: "iife",
+    compact: true,
+    exports: "named",
+});
+await bundle.close();
+
+const toHash = await readFile("./dist/index.js");
+manifest.hash = createHash("sha256").update(toHash).digest("hex");
+manifest.main = "index.js";
+await writeFile("./dist/manifest.json", JSON.stringify(manifest));
+
+console.log(`\nBuilt ${manifest.name} (${toHash.length} bytes, hash ${manifest.hash.slice(0, 12)}…)`);

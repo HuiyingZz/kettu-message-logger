@@ -1,0 +1,14 @@
+{
+    "name": "Kettu Message Logger",
+    "description": "Logs deleted & edited messages, saves deleted attachments and keeps images removed via edits visible. Includes ghost ping tracking, searchable logs, black/whitelists and export/import.",
+    "authors": [
+        {
+            "name": "Euchronia"
+        }
+    ],
+    "main": "index.js",
+    "vendetta": {
+        "icon": "ic_hide_24px"
+    },
+    "hash": ""
+}

@@ -1,0 +1,19 @@
+{
+  "name": "kettu-message-logger",
+  "version": "1.0.0",
+  "description": "Feature-packed deleted/edited message logger with attachment preservation for Kettu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.0",
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "esbuild": "^0.28.0",
+    "rollup": "^4.0.0",
+    "rollup-plugin-esbuild": "^6.0.0",
+    "spitroast": "^2.0.0",
+    "typescript": "^5.0.0"
+  }
+}

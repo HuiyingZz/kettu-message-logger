@@ -1,0 +1,136 @@
+import { makeDefaults, settings } from "./settingsStore";
+import { SavedAttachment } from "./types";
+
+const EPHEMERAL_FLAG = 64;
+
+const splitIds = (raw: string): string[] =>
+    String(raw || "").split(",").map(s => s.trim()).filter(Boolean);
+
+export function cleanupAuthor(author: any): { id: string; name: string; avatar?: string; bot?: boolean } {
+    const ret = {
+        id: author?.id,
+        name: author?.global_name ?? author?.username ?? "Unknown",
+        avatar: undefined as string | undefined,
+        bot: Boolean(author?.bot),
+    };
+    if (author?.id && author?.avatar) {
+        ret.avatar = `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.png?size=64`;
+    }
+    return ret;
+}
+
+export function toSavedAttachment(a: any): SavedAttachment {
+    return {
+        id: a?.id,
+        url: a?.url,
+        proxyUrl: a?.proxy_url,
+        filename: a?.filename ?? "attachment",
+        size: a?.size,
+        width: a?.width,
+        height: a?.height,
+        contentType: a?.content_type,
+    };
+}
+
+export function isImageAttachment(a: SavedAttachment): boolean {
+    if (!a) return false;
+    const ct = a.contentType || "";
+    if (ct.startsWith("image/")) return true;
+    return /\.(png|jpe?g|gif|webp|bmp)(\?|$)/i.test(a.url || "");
+}
+
+/** @returns true if the message should be ignored (not logged) */
+export function shouldIgnore(msg: any): boolean {
+    if (!msg) return true;
+    // ephemeral messages can't be logged meaningfully
+    if ((msg.flags ?? 0) & EPHEMERAL_FLAG) return true;
+
+    const authorId = msg.author?.id;
+    const channelId = msg.channel_id;
+    const guildId = msg.guild_id;
+    const isDM = !!channelId && !guildId;
+
+    if (settings.ignoreSelf && authorId === getCurrentUserId()) return true;
+    if (settings.ignoreBots && msg.author?.bot) return true;
+
+    const whitelist = splitIds(settings.whitelist);
+    const blacklist = splitIds(settings.blacklist);
+
+    // Whitelist wins over blacklist
+    if (whitelist.length) {
+        if (whitelist.includes(authorId) || whitelist.includes(channelId) || (guildId && whitelist.includes(guildId))) {
+            return false;
+        }
+    }
+
+    if (blacklist.includes(authorId) || blacklist.includes(channelId) || (guildId && blacklist.includes(guildId))) {
+        return true;
+    }
+
+    return false;
+}
+
+/** @returns true if the message should be cached for future delete/edit recovery */
+export function shouldCache(msg: any): boolean {
+    if (!msg) return false;
+    if (settings.cacheAllMessages) return true;
+    if (settings.alwaysLogDMs && !msg.guild_id) return true;
+
+    const whitelist = splitIds(settings.whitelist);
+    if (whitelist.includes(msg.author?.id) || whitelist.includes(msg.channel_id) || whitelist.includes(msg.guild_id)) {
+        return true;
+    }
+
+    return false;
+}
+
+export function isGhostPing(msg: any, myId?: string): boolean {
+    if (!msg) return false;
+    return Boolean(
+        msg.mention_everyone ||
+        (Array.isArray(msg.mentions) && msg.mentions.some(m => (typeof m === "string" ? m : m?.id) === myId))
+    );
+}
+
+let UserStore: any;
+export function getCurrentUserId(): string | undefined {
+    try {
+        UserStore ??= window.vendetta.metro.findByStoreName("UserStore");
+        return UserStore?.getCurrentUser?.()?.id;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Download an image into a base64 data URI. Returns undefined on failure or when too large. */
+export async function downloadImageToDataURI(url: string, maxKB: number): Promise<string | undefined> {
+    if (!url) return undefined;
+    try {
+        const res = await fetch(url);
+        if (!res.ok) return undefined;
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.length > maxKB * 1024) return undefined;
+        let binary = "";
+        const CHUNK = 0x8000;
+        for (let i = 0; i < bytes.length; i += CHUNK) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+        }
+        return "data:image/jpeg;base64," + btoa(binary);
+    } catch {
+        return undefined;
+    }
+}
+
+export function dedupeById<T extends { id?: string }>(items: T[]): T[] {
+    const seen = new Set<string>();
+    const out: T[] = [];
+    for (const item of items) {
+        if (!item?.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        out.push(item);
+    }
+    return out;
+}
+
+export { makeDefaults };
