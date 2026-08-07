@@ -1,3 +1,4 @@
+import { ui } from "@vendetta";
 import { React, ReactNative, clipboard } from "@vendetta/metro/common";
 import { Forms } from "@vendetta/ui/components";
 import { showConfirmationAlert, showInputAlert } from "@vendetta/ui/alerts";
@@ -8,70 +9,83 @@ import { settings } from "./settingsStore";
 import { getDB, persist, clearLogs } from "./store";
 import { openLogs } from "./components/LogsModal";
 
-const { ScrollView } = ReactNative;
+const { ScrollView, View, Text, TextInput } = ReactNative;
 const { FormSection, FormRow, FormSwitch, FormDivider, FormArrow } = Forms;
 
-// semantic color helpers (TEXT_NORMAL / TEXT_MUTED / BACKGROUND_SECONDARY)
-function sem(name: string, fallback: string): string {
+// semantic color helpers
+function sc(name: string, fallback: string): string {
     try {
-        const c = (window.vendetta?.ui?.semanticColors as any)?.[name];
-        if (typeof c === "string") return c;
-        if (c && typeof c === "object" && c.color) return c.color;
+        const v = (ui.semanticColors as any)?.[name];
+        if (typeof v === "string") return v;
+        if (v && typeof v === "object" && v.color) return v.color;
     } catch { /* noop */ }
     return fallback;
 }
 
-const TEXT_NORMAL = sem("TEXT_NORMAL", "#dbdee1");
-const TEXT_MUTED = sem("TEXT_MUTED", "#949ba4");
-const INPUT_BG = sem("BACKGROUND_SECONDARY", "#2b2d31");
+const TEXT_NORMAL = sc("TEXT_NORMAL", "#dbdee1");
+const TEXT_MUTED = sc("TEXT_MUTED", "#949ba4");
+const INPUT_BG = sc("BACKGROUND_SECONDARY", "#2b2d31");
 
-function TextField(props: {
+// Standalone input row — NOT wrapped in a FormRow, because legacy FormRow
+// children are unreliable on Kettu. Plain RN TextInput is fully interactive.
+function InputRow(props: {
+    label: string;
+    subLabel?: string;
     value: string;
     onChange: (v: string) => void;
     placeholder?: string;
     keyboardType?: "default" | "number-pad";
 }) {
-    const { TextInput } = ReactNative;
     return (
-        <TextInput
-            value={props.value}
-            onChangeText={props.onChange}
-            placeholder={props.placeholder}
-            placeholderTextColor={TEXT_MUTED}
-            keyboardType={props.keyboardType ?? "default"}
-            style={{
-                backgroundColor: INPUT_BG,
-                color: TEXT_NORMAL,
-                borderRadius: 8,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                fontSize: 14,
-                marginTop: 6,
-            }}
-        />
+        <View style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
+            <Text style={{ color: TEXT_NORMAL, fontSize: 15, fontWeight: "600" }}>{props.label}</Text>
+            {props.subLabel ? <Text style={{ color: TEXT_MUTED, fontSize: 12, marginTop: 2, marginBottom: 6 }}>{props.subLabel}</Text> : null}
+            <TextInput
+                value={props.value}
+                onChangeText={props.onChange}
+                placeholder={props.placeholder}
+                placeholderTextColor={TEXT_MUTED}
+                keyboardType={props.keyboardType ?? "default"}
+                style={{ backgroundColor: INPUT_BG, color: TEXT_NORMAL, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 }}
+            />
+        </View>
     );
 }
 
 function exportLogs() {
     const db = getDB();
-    clipboard.setString(JSON.stringify(db.logs));
-    showToast(`Copied ${db.logs.length} logs as JSON`);
+    // JSONL: one compact JSON object per line — readable, grep-able, small.
+    clipboard.setString(db.logs.map(l => JSON.stringify(l)).join("\n"));
+    showToast(`Copied ${db.logs.length} logs as JSONL`);
 }
 
 function importLogs() {
     showInputAlert({
         title: "Import logs",
-        placeholder: "Paste exported JSON here",
+        placeholder: "Paste exported JSONL here",
         onConfirm: (text: string) => {
             try {
-                const data = JSON.parse(text);
-                const arr = Array.isArray(data) ? data : data.logs;
-                if (!Array.isArray(arr)) throw new Error("invalid format");
+                const entries: any[] = [];
+
+                // Backwards compatible: a whole JSON array or { logs: [...] } also works.
+                try {
+                    const data = JSON.parse(text);
+                    const arr = Array.isArray(data) ? data : data.logs;
+                    if (Array.isArray(arr)) entries.push(...arr);
+                } catch {
+                    // JSONL: one JSON object per line, skip malformed/empty lines.
+                    for (const line of text.split("\n")) {
+                        const t = line.trim();
+                        if (!t) continue;
+                        try { entries.push(JSON.parse(t)); } catch { /* skip */ }
+                    }
+                }
+                if (!entries.length) throw new Error("no valid entries found");
 
                 const db = getDB();
                 const existing = new Set(db.logs.map(l => l.id + ":" + (l.loggedAt || "")));
                 let added = 0;
-                for (const entry of arr) {
+                for (const entry of entries) {
                     if (!entry || typeof entry !== "object" || !entry.id) continue;
                     const key = entry.id + ":" + (entry.loggedAt || "");
                     if (existing.has(key)) continue;
@@ -155,23 +169,16 @@ export default function KettuMessageLoggerSettings() {
                     trailing={<FormSwitch value={settings.ignoreSelf} onValueChange={v => { settings.ignoreSelf = v; }} />}
                 />
                 <FormDivider />
-                <FormRow label="Blacklist" subLabel="User, channel or server IDs, comma separated. These are never logged.">
-                    <TextField value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
-                </FormRow>
                 <FormDivider />
-                <FormRow label="Whitelist" subLabel="Always log these users/channels/servers. Overrides the blacklist.">
-                    <TextField value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
-                </FormRow>
+                <InputRow label="Blacklist" subLabel="User, channel or server IDs, comma separated. These are never logged." value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
+                <FormDivider />
+                <InputRow label="Whitelist" subLabel="Always log these users/channels/servers. Overrides the blacklist." value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
             </FormSection>
 
             <FormSection title="Data">
-                <FormRow label="Message limit" subLabel="Maximum number of stored logs (0 = unlimited)">
-                    <TextField value={String(settings.messageLimit)} onChange={v => { settings.messageLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="1000" />
-                </FormRow>
+                <InputRow label="Message limit" subLabel="Maximum number of stored logs (0 = unlimited)" value={String(settings.messageLimit)} onChange={v => { settings.messageLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="1000" />
                 <FormDivider />
-                <FormRow label="Max cached image size (KB)" subLabel="Images larger than this aren't downloaded">
-                    <TextField value={String(settings.maxImageSizeKB)} onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="3000" />
-                </FormRow>
+                <InputRow label="Max cached image size (KB)" subLabel="Images larger than this aren't downloaded" value={String(settings.maxImageSizeKB)} onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="3000" />
                 <FormDivider />
                 <FormRow label="Open logs" subLabel="View deleted, edited and ghost-pinged messages" onPress={openLogs} trailing={<FormArrow />} />
                 <FormDivider />

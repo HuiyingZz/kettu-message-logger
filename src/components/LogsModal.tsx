@@ -1,4 +1,4 @@
-import { ui } from "@vendetta";
+import { metro, ui } from "@vendetta";
 import { clipboard, moment, React, ReactNative } from "@vendetta/metro/common";
 import { showCustomAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
@@ -8,6 +8,17 @@ import { LogEntry, LogStatus, SavedAttachment } from "../types";
 import { isImageAttachment } from "../utils";
 
 const { View, Text, Image, ScrollView, TouchableOpacity, TextInput } = ReactNative;
+
+// Kettu opens custom alerts with Discord's AlertStore.openLazy, which shows a
+// fullscreen modal that Android's back button doesn't dismiss. Close it via
+// the AlertStore's own close().
+let AlertStore: any;
+function closeAlert() {
+    try {
+        AlertStore ??= metro.findByProps("openLazy", "close");
+        AlertStore.close?.();
+    } catch { /* noop */ }
+}
 
 const STATUS_LABELS: Record<LogStatus, string> = {
     deleted: "Deleted",
@@ -34,6 +45,14 @@ function fmtTime(ts?: string): string {
     if (!ts) return "—";
     const m = moment(ts);
     return m.isValid() ? m.format("MMM D, HH:mm:ss") : ts;
+}
+
+function closeButton(muted: string) {
+    return (
+        <TouchableOpacity onPress={closeAlert} style={{ padding: 4, marginLeft: 8 }}>
+            <Text style={{ color: muted, fontSize: 18, fontWeight: "700" }}>✕</Text>
+        </TouchableOpacity>
+    );
 }
 
 // ---------------------------------------------------------------- thumbnails
@@ -124,11 +143,14 @@ function AttachmentViewer({ a }: { a: SavedAttachment }) {
                 {a.base64 ? (
                     <TouchableOpacity
                         onPress={() => { clipboard.setString(a.base64); showToast("Cached image copied (base64)"); }}
-                        style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8 }}
+                        style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8, marginRight: 8 }}
                     >
                         <Text style={{ color: textColor, fontWeight: "700" }}>Copy cached</Text>
                     </TouchableOpacity>
                 ) : null}
+                <TouchableOpacity onPress={closeAlert} style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
+                    <Text style={{ color: textColor, fontWeight: "700" }}>Close</Text>
+                </TouchableOpacity>
             </View>
         </View>
     );
@@ -152,6 +174,7 @@ function LogDetailModal({ entry }: { entry: LogEntry }) {
                     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
                         <Text style={{ color: textColor, fontWeight: "700", fontSize: 16, flex: 1 }} numberOfLines={1}>{entry.authorName}</Text>
                         <Text style={{ color: STATUS_COLORS[entry.status], fontWeight: "700", fontSize: 13 }}>{STATUS_LABELS[entry.status]}</Text>
+                        {closeButton(muted)}
                     </View>
                     <Text style={{ color: muted, fontSize: 12, marginBottom: 8 }}>{fmtTime(entry.loggedAt)}</Text>
 
@@ -258,9 +281,12 @@ function LogsModal() {
 
     return (
         <View style={{ backgroundColor: bg }}>
-            <Text style={{ color: textColor, fontSize: 18, fontWeight: "800", paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8 }}>
-                Message Logs ({db.logs.length})
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8 }}>
+                <Text style={{ color: textColor, fontSize: 18, fontWeight: "800", flex: 1 }}>
+                    Message Logs ({db.logs.length})
+                </Text>
+                {closeButton(muted)}
+            </View>
 
             <View style={{ flexDirection: "row", paddingHorizontal: 14, marginBottom: 8 }}>
                 {filters.map(f => {
