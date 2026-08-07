@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { copyFile, readFile, writeFile, mkdir } from "node:fs/promises";
 
 import esbuild from "rollup-plugin-esbuild";
 import { rollup } from "rollup";
@@ -39,5 +39,11 @@ const toHash = await readFile("./dist/index.js");
 manifest.hash = createHash("sha256").update(toHash).digest("hex");
 manifest.main = "index.js";
 await writeFile("./dist/manifest.json", JSON.stringify(manifest));
+
+// Mirror the build to the repo root: GitHub Pages serves the repository root,
+// and Kettu fetches manifest.json + index.js from there. Without this copy the
+// root copy goes stale and Kettu keeps the old JS (hash never changes).
+await copyFile("./dist/index.js", "./index.js");
+await copyFile("./dist/manifest.json", "./manifest.json");
 
 console.log(`\nBuilt ${manifest.name} (${toHash.length} bytes, hash ${manifest.hash.slice(0, 12)}…)`);
