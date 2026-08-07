@@ -258,5 +258,31 @@ const baseMsg = {
     vendetta.plugin.storage.saveGhostPings = true;
 
     plugin.onUnload();
+
+    // 7. time-based message limit: prunes rows older than N days (by loggedAt),
+    // 0 = unlimited
+    savedDB = savedDB || { logs: [], removedAttachments: {} };
+    const oldDate = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString();
+    savedDB.logs.push(
+        { id: "old1", channelId: "chan1", authorId: "user1", authorName: "Alice", content: "ancient", timestamp: oldDate, loggedAt: oldDate, status: "deleted", attachments: [] },
+        { id: "fresh1", channelId: "chan1", authorId: "user1", authorName: "Alice", content: "recent", timestamp: new Date().toISOString(), loggedAt: new Date().toISOString(), status: "deleted", attachments: [] },
+    );
+    vendetta.plugin.storage.messageTimeLimit = 30;
+    const raw3 = new Function("vendetta", `"use strict"; return ${code}`)(vendetta);
+    const plugin3 = raw3.default ?? raw3;
+    plugin3.onLoad();
+    await sleep(50);
+    console.log("time limit prunes old logs on load:", !savedDB?.logs?.some(l => l.id === "old1") && savedDB?.logs?.some(l => l.id === "fresh1"));
+
+    // 7a. 0 = unlimited: nothing is pruned by time
+    vendetta.plugin.storage.messageTimeLimit = 0;
+    savedDB.logs.push({ id: "old2", channelId: "chan1", authorId: "user1", authorName: "Alice", content: "ancient2", timestamp: oldDate, loggedAt: oldDate, status: "deleted", attachments: [] });
+    plugin3.onUnload();
+    const raw4 = new Function("vendetta", `"use strict"; return ${code}`)(vendetta);
+    const plugin4 = raw4.default ?? raw4;
+    plugin4.onLoad();
+    await sleep(50);
+    console.log("time limit 0 keeps everything:", savedDB?.logs?.some(l => l.id === "old2"));
+    plugin4.onUnload();
     console.log("ALL FUNCTIONAL TESTS DONE");
 })().catch(e => { console.error("TEST FAILED", e); process.exit(1); });

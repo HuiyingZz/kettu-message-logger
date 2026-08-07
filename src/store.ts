@@ -66,6 +66,9 @@ export function initDB(): Promise<void> {
             if (data && typeof data === "object") {
                 db.logs = Array.isArray(data.logs) ? data.logs : [];
                 db.removedAttachments = sanitizeRemovedAttachments(data.removedAttachments);
+                // Apply the configured count/time limits to what was on disk
+                // (e.g. a retention window changed while the plugin was closed).
+                if (pruneLogs()) persist();
             }
             ready = true;
         })
@@ -83,12 +86,36 @@ export function persist(): void {
         .catch(e => logger.error("Failed to save log file", e));
 }
 
-export function addLog(entry: LogEntry): void {
-    db.logs.unshift(entry);
+/**
+ * Enforce the configured log limits:
+ *  - count limit (settings.messageLimit, 0 = unlimited)
+ *  - time limit (settings.messageTimeLimit in days, 0 = unlimited)
+ * Keeps rows whose age can't be determined to avoid data loss.
+ * @returns true if any rows were removed
+ */
+export function pruneLogs(): boolean {
+    const before = db.logs.length;
+
+    const days = settings.messageTimeLimit;
+    if (days > 0) {
+        const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+        db.logs = db.logs.filter(l => {
+            const t = Date.parse(l.loggedAt || l.timestamp || "");
+            return Number.isNaN(t) ? true : t >= cutoff;
+        });
+    }
+
     const limit = settings.messageLimit;
     if (limit > 0 && db.logs.length > limit) {
         db.logs.length = limit;
     }
+
+    return db.logs.length !== before;
+}
+
+export function addLog(entry: LogEntry): void {
+    db.logs.unshift(entry);
+    pruneLogs();
     persist();
     notifyLogsChanged();
 }

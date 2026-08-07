@@ -16,6 +16,7 @@ export const defaults: SettingsStore = {
     ignoreSelf: false,
     alwaysLogDMs: true,
     messageLimit: 1000,
+    messageTimeLimit: 0,
     maxImageSizeKB: 3000,
     whitelist: "",
     blacklist: "",

@@ -59,6 +59,8 @@ export interface SettingsStore {
     ignoreSelf: boolean;
     alwaysLogDMs: boolean;
     messageLimit: number;
+    /** maximum age of stored logs in days; 0 = unlimited */
+    messageTimeLimit: number;
     maxImageSizeKB: number;
     whitelist: string;
     blacklist: string;

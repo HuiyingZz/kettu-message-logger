@@ -18,7 +18,7 @@ A feature-packed deleted & edited message logger for [Kettu](https://github.com/
 **Filtering & data**
 - Blacklist / whitelist by user, channel or server ID (whitelist overrides blacklist).
 - Ignore bots, ignore yourself, log all DMs, log all servers.
-- Message limit (0 = unlimited) and max cached image size, so base64 blobs don't balloon the log file.
+- Message limit (0 = unlimited) and message time limit in days (0 = unlimited), plus max cached image size, so base64 blobs don't balloon the log file.
 
 ## Upstreams & licensing
 

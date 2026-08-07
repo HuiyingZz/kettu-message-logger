@@ -6,7 +6,7 @@ import { showToast } from "@vendetta/ui/toasts";
 import { useProxy } from "@vendetta/storage";
 
 import { settings } from "./settingsStore";
-import { getDB, persist, clearLogs } from "./store";
+import { getDB, persist, clearLogs, pruneLogs } from "./store";
 import { openLogs } from "./components/LogsModal";
 
 const { ScrollView, View, Text, TextInput } = ReactNative;
@@ -94,6 +94,7 @@ function importLogs() {
                     added++;
                 }
                 db.logs.sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
+                pruneLogs();
                 persist();
                 showToast(`Imported ${added} logs`);
             } catch (e: any) {
@@ -192,6 +193,8 @@ export default function KettuMessageLoggerSettings() {
 
             <FormSection title="Data">
                 <InputRow label="Message limit" subLabel="Maximum number of stored logs (0 = unlimited)" value={String(settings.messageLimit)} onChange={v => { settings.messageLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="1000" />
+                <FormDivider />
+                <InputRow label="Message time limit (days)" subLabel="Only keep logs from the last N days (0 = unlimited)" value={String(settings.messageTimeLimit)} onChange={v => { settings.messageTimeLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="0" />
                 <FormDivider />
                 <InputRow label="Max cached image size (KB)" subLabel="Images larger than this aren't downloaded" value={String(settings.maxImageSizeKB)} onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="3000" />
                 <FormDivider />
