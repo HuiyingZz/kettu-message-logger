@@ -22,7 +22,7 @@ function importLogs() {
     alerts.showInputAlert({
         title: "Import logs",
         placeholder: "Paste exported JSON here",
-        onConfirm: async (text: string) => {
+        onConfirm: (text: string) => {
             try {
                 const data = JSON.parse(text);
                 const arr = Array.isArray(data) ? data : data.logs;

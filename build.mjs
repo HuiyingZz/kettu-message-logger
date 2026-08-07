@@ -14,7 +14,9 @@ const bundle = await rollup({
     },
     plugins: [esbuild({
         minify: true,
-        target: "es2020",
+        // es2017 keeps the output free of async/await, optional chaining and
+        // nullish coalescing — everything Hermes accepts even with native async disabled.
+        target: "es2017",
         jsx: "transform",
     })],
 });

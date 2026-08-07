@@ -103,23 +103,25 @@ export function getCurrentUserId(): string | undefined {
 }
 
 /** Download an image into a base64 data URI. Returns undefined on failure or when too large. */
-export async function downloadImageToDataURI(url: string, maxKB: number): Promise<string | undefined> {
-    if (!url) return undefined;
-    try {
-        const res = await fetch(url);
-        if (!res.ok) return undefined;
-        const buf = await res.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        if (bytes.length > maxKB * 1024) return undefined;
-        let binary = "";
-        const CHUNK = 0x8000;
-        for (let i = 0; i < bytes.length; i += CHUNK) {
-            binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-        }
-        return "data:image/jpeg;base64," + btoa(binary);
-    } catch {
-        return undefined;
-    }
+export function downloadImageToDataURI(url: string, maxKB: number): Promise<string | undefined> {
+    if (!url) return Promise.resolve(undefined);
+    return fetch(url)
+        .then(res => {
+            if (!res.ok) return undefined;
+            return res.arrayBuffer();
+        })
+        .then(buf => {
+            if (!buf) return undefined;
+            const bytes = new Uint8Array(buf);
+            if (bytes.length > maxKB * 1024) return undefined;
+            let binary = "";
+            const CHUNK = 0x8000;
+            for (let i = 0; i < bytes.length; i += CHUNK) {
+                binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+            }
+            return "data:image/jpeg;base64," + btoa(binary);
+        })
+        .catch(() => undefined);
 }
 
 export function dedupeById<T extends { id?: string }>(items: T[]): T[] {
