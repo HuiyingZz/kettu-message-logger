@@ -1,5 +1,5 @@
 import { metro, ui } from "@vendetta";
-import { clipboard, moment, navigation, React, ReactNative } from "@vendetta/metro/common";
+import { clipboard, moment, React, ReactNative, url } from "@vendetta/metro/common";
 import { showCustomAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 
@@ -8,6 +8,17 @@ import { LogEntry, LogStatus, SavedAttachment } from "../types";
 import { isImageAttachment } from "../utils";
 
 const { View, Text, Image, FlatList, ScrollView, TouchableOpacity, TextInput } = ReactNative;
+
+// Kettu's navigation router doesn't accept raw "/channels/..." string routes
+// (pushing one crashes React Native: "View config getter callback ... must be
+// a function"). Jumping via Discord's own linking handler — the same path as
+// tapping a message link — is what Vendetta-family plugins (vd-plugins/JumpTo
+// etc.) use and is safe across channel switches.
+let OpenUrlFn: ((u: string) => void) | undefined;
+function getOpenUrl(): ((u: string) => void) | undefined {
+    try { OpenUrlFn ??= metro.findByProps("openUrl")?.openUrl; } catch { /* noop */ }
+    return OpenUrlFn;
+}
 
 // Kettu opens custom alerts with Discord's AlertStore.openLazy, which shows a
 // fullscreen modal that Android's back button doesn't dismiss. Close it via
@@ -174,12 +185,16 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
     const actionBtn = { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8, marginBottom: 8 };
     const actionText = { color: textColor, fontWeight: "700" as const };
 
-    // Leave the logs overlay, then open the channel and let Discord's chat
-    // route scroll to the message (same pattern as Discord's own message links).
+    // Leave the logs overlay, then hand the message link to Discord's linking
+    // handler so it opens the channel and jumps to the message in-app.
     const jumpToMessage = () => {
         try {
             closeAlert();
-            navigation.push(`/channels/${entry.guildId || "@me"}/${entry.channelId}/${entry.id}`);
+            const link = `https://discord.com/channels/${entry.guildId || "@me"}/${entry.channelId}/${entry.id}`;
+            const fn = getOpenUrl();
+            if (fn) fn(link);
+            else if (url.openURL) url.openURL(link);
+            else showToast("Couldn't jump to message");
         } catch {
             showToast("Couldn't jump to message");
         }
