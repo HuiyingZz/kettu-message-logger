@@ -20,10 +20,13 @@ export function cleanupAuthor(author: any): { id: string; name: string; avatar?:
 }
 
 export function toSavedAttachment(a: any): SavedAttachment {
+    // url must NEVER be undefined: Discord's renderer does attachment.url.endsWith(...)
+    // and crashes on undefined. Fall back to proxy_url, then an empty string.
+    const url = a?.url || a?.proxy_url || "";
     return {
         id: a?.id,
-        url: a?.url,
-        proxyUrl: a?.proxy_url,
+        url,
+        proxyUrl: a?.proxy_url || a?.url || "",
         filename: a?.filename ?? "attachment",
         size: a?.size,
         width: a?.width,

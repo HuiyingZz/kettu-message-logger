@@ -119,6 +119,29 @@ const baseMsg = {
     console.log("ghost ping logged:", gp?.status === "ghostPing" && gp?.mentionedMe === true);
     console.log("image base64 cached:", Boolean(gp?.attachments?.some(a => a.id === "att1" && a.base64)));
 
+    // 4a. attachments without a url must NOT be merged back (Discord renderer crashes on undefined url)
+    const brokenMsg = {
+        id: "250", channel_id: "chan1", guild_id: "guild1",
+        content: "text with weird attachment", timestamp: "2024-01-01T00:00:00.000Z",
+        flags: 0, type: 0,
+        author: { id: "user1", username: "Alice", avatar: "abc", bot: false },
+        attachments: [
+            { id: "attX", url: undefined, proxy_url: undefined, filename: "broken.png", content_type: "image/png" },
+        ],
+        mentions: [],
+    };
+    messages.set("chan1:250", { ...brokenMsg });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...brokenMsg } });
+    FluxDispatcher.dispatch({ type: "MESSAGE_UPDATE", message: { id: "250", channel_id: "chan1", content: "text with weird attachment", attachments: [] } });
+    await sleep(50);
+    const brokenPreserved = savedDB?.removedAttachments?.["250"] || [];
+    console.log("url-less attachment filtered out:", brokenPreserved.length === 0);
+    // legacy data with a url-less attachment must not be merged by the patch
+    savedDB = { logs: [], removedAttachments: { "999": [{ id: "legacyBad", url: undefined, proxyUrl: undefined, filename: "x.png" }] } };
+    messages.set("chan1:999", { id: "999", channel_id: "chan1", guild_id: "guild1", attachments: [], content: "", author: { id: "user1", username: "Alice" } });
+    const get999 = MessageStore.getMessage("chan1", "999");
+    console.log("legacy bad attachment not merged:", (get999?.attachments?.length || 0) === 0);
+
     // 4b. ignore-self must skip own edits
     vendetta.plugin.storage.ignoreSelf = true;
     const mine = { ...baseMsg, id: "150", content: "my message", author: { id: currentUserId, username: "Me", avatar: "x", bot: false } };

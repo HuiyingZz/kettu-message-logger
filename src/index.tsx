@@ -84,7 +84,9 @@ function onMessageUpdate(payload: any) {
             (a: any) => !newMsg.attachments.some((n: any) => n?.id === a?.id)
         );
         if (removed.length) {
-            addRemovedAttachments(newMsg.id, removed.map(toSavedAttachment));
+            // Skip attachments without any URL — they can't be rendered anyway
+            // and would crash Discord's attachment renderer.
+            addRemovedAttachments(newMsg.id, removed.filter((a: any) => a?.url || a?.proxy_url).map(toSavedAttachment));
             logger.info(`Preserved ${removed.length} attachment(s) removed from message ${newMsg.id}`);
         }
     }
@@ -237,9 +239,14 @@ function setupPreservePatch() {
         try {
             const removed = getRemovedAttachments(ret.id);
             if (!removed.length) return ret;
+            // Only merge attachments that actually have a renderable URL — Discord's
+            // transformMessageAttachments calls attachment.url.endsWith() and crashes
+            // on undefined.
+            const usable = removed.filter(r => r?.url || r?.proxyUrl);
+            if (!usable.length) return ret;
             const cur = ret.attachments;
-            if (Array.isArray(cur) && removed.every(r => cur.includes(r))) return ret;
-            ret.attachments = [...(Array.isArray(cur) ? cur : []), ...removed];
+            if (Array.isArray(cur) && usable.every(r => cur.includes(r))) return ret;
+            ret.attachments = [...(Array.isArray(cur) ? cur : []), ...usable];
         } catch (e) {
             logger.error("preserve patch error", e);
         }
