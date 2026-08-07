@@ -110,19 +110,34 @@ const baseMsg = {
     messages.set("chan1:200", { ...pinged });
     FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...pinged } });
     messages.delete("chan1:200");
-    FluxDispatcher.dispatch({ type: "MESSAGE_DELETE", channelId: "chan1", id: "200" });
+    const delPayload = { type: "MESSAGE_DELETE", channelId: "chan1", id: "200" };
+    FluxDispatcher.dispatch(delPayload);
+    console.log("delete rewritten to automod:", delPayload.type === "MESSAGE_EDIT_FAILED_AUTOMOD" && delPayload.messageData?.message?.messageId === "200" && /deleted/.test(delPayload.errorResponseBody?.message));
     await sleep(200);
     console.log("--- after delete with ping ---");
     const gp = savedDB?.logs?.find(l => l.id === "200");
     console.log("ghost ping logged:", gp?.status === "ghostPing" && gp?.mentionedMe === true);
     console.log("image base64 cached:", Boolean(gp?.attachments?.some(a => a.id === "att1" && a.base64)));
 
+    // 4b. ignore-self must skip own edits
+    vendetta.plugin.storage.ignoreSelf = true;
+    const mine = { ...baseMsg, id: "150", content: "my message", author: { id: currentUserId, username: "Me", avatar: "x", bot: false } };
+    messages.set("chan1:150", { ...mine });
+    FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...mine } });
+    const minePayload = { type: "MESSAGE_UPDATE", message: { id: "150", channel_id: "chan1", content: "my edited message" } };
+    FluxDispatcher.dispatch(minePayload);
+    await sleep(50);
+    console.log("ignore-self skips own edit:", !savedDB?.logs?.some(l => l.id === "150"));
+    vendetta.plugin.storage.ignoreSelf = false;
+
     // 5. plain delete
     const plain = { ...baseMsg, id: "300", content: "bye" };
     messages.set("chan1:300", { ...plain });
     FluxDispatcher.dispatch({ type: "MESSAGE_CREATE", message: { ...plain } });
     messages.delete("chan1:300");
-    FluxDispatcher.dispatch({ type: "MESSAGE_DELETE", channelId: "chan1", id: "300" });
+    const delPayload2 = { type: "MESSAGE_DELETE", channelId: "chan1", id: "300" };
+    FluxDispatcher.dispatch(delPayload2);
+    console.log("plain delete also rewritten:", delPayload2.type === "MESSAGE_EDIT_FAILED_AUTOMOD");
     await sleep(50);
     console.log("--- after plain delete ---");
     console.log("deleted logged:", savedDB?.logs?.some(l => l.id === "300" && l.status === "deleted"));

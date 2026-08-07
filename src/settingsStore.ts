@@ -8,6 +8,7 @@ export const defaults: SettingsStore = {
     saveMessages: true,
     saveImages: false,
     preserveAttachments: true,
+    keepMessagesInChat: true,
     cacheAllMessages: false,
     ignoreBots: false,
     ignoreSelf: false,

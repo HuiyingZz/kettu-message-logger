@@ -30,6 +30,10 @@ let MessageStore: any;
 const unpatches: (() => void)[] = [];
 let disposed = false;
 
+// Message IDs already turned into an AutoMod-style deleted message in chat,
+// so repeated MESSAGE_DELETE events for the same message are ignored.
+const keptDeletedIds = new Set<string>();
+
 // Image downloads are throttled so a bulk delete doesn't nuke the network
 let activeDownloads = 0;
 const downloadQueue: (() => void)[] = [];
@@ -70,6 +74,9 @@ function onMessageUpdate(payload: any) {
     const oldMsg = getMessageStore()?.getMessage?.(newMsg.channel_id, newMsg.id)
         ?? getCachedMessage(newMsg.channel_id, newMsg.id);
     if (!oldMsg) return;
+
+    // Respect ignore-self / ignore-bots / blacklist / whitelist for edits too.
+    if (shouldIgnore(oldMsg)) return;
 
     // --- attachment preservation: attachments removed via edit stay visible ---
     if (settings.preserveAttachments && Array.isArray(newMsg.attachments) && oldMsg.attachments?.length) {
@@ -160,6 +167,25 @@ function onMessageDelete(payload: any) {
                 }
             });
         }
+    }
+
+    // Keep the message visible in chat: rewrite the DELETE event into an
+    // AutoMod-intercepted-edit event (same trick as NoDelete). Discord's own
+    // renderer then shows the message greyed out with a "deleted" notice
+    // instead of removing it from the channel.
+    if (settings.keepMessagesInChat && !keptDeletedIds.has(id)) {
+        keptDeletedIds.add(id);
+        const now = new Date();
+        const time = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+        payload.type = "MESSAGE_EDIT_FAILED_AUTOMOD";
+        payload.messageData = {
+            type: 1,
+            message: { channelId, messageId: id },
+        };
+        payload.errorResponseBody = {
+            code: 200000,
+            message: `This message was deleted (${time})`,
+        };
     }
 }
 

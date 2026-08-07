@@ -1,16 +1,56 @@
 import { React, ReactNative, clipboard } from "@vendetta/metro/common";
 import { Forms } from "@vendetta/ui/components";
-import { alerts } from "@vendetta/ui/alerts";
+import { showConfirmationAlert, showInputAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 import { useProxy } from "@vendetta/storage";
-import { clipboard } from "@vendetta/metro/common";
 
 import { settings } from "./settingsStore";
 import { getDB, persist, clearLogs } from "./store";
 import { openLogs } from "./components/LogsModal";
 
 const { ScrollView } = ReactNative;
-const { FormSection, FormRow, FormSwitch, FormDivider, FormInput, FormArrow } = Forms;
+const { FormSection, FormRow, FormSwitch, FormDivider, FormArrow } = Forms;
+
+// semantic color helpers (TEXT_NORMAL / TEXT_MUTED / BACKGROUND_SECONDARY)
+function sem(name: string, fallback: string): string {
+    try {
+        const c = (window.vendetta?.ui?.semanticColors as any)?.[name];
+        if (typeof c === "string") return c;
+        if (c && typeof c === "object" && c.color) return c.color;
+    } catch { /* noop */ }
+    return fallback;
+}
+
+const TEXT_NORMAL = sem("TEXT_NORMAL", "#dbdee1");
+const TEXT_MUTED = sem("TEXT_MUTED", "#949ba4");
+const INPUT_BG = sem("BACKGROUND_SECONDARY", "#2b2d31");
+
+function TextField(props: {
+    value: string;
+    onChange: (v: string) => void;
+    placeholder?: string;
+    keyboardType?: "default" | "number-pad";
+}) {
+    const { TextInput } = ReactNative;
+    return (
+        <TextInput
+            value={props.value}
+            onChangeText={props.onChange}
+            placeholder={props.placeholder}
+            placeholderTextColor={TEXT_MUTED}
+            keyboardType={props.keyboardType ?? "default"}
+            style={{
+                backgroundColor: INPUT_BG,
+                color: TEXT_NORMAL,
+                borderRadius: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                fontSize: 14,
+                marginTop: 6,
+            }}
+        />
+    );
+}
 
 function exportLogs() {
     const db = getDB();
@@ -19,7 +59,7 @@ function exportLogs() {
 }
 
 function importLogs() {
-    alerts.showInputAlert({
+    showInputAlert({
         title: "Import logs",
         placeholder: "Paste exported JSON here",
         onConfirm: (text: string) => {
@@ -50,7 +90,7 @@ function importLogs() {
 }
 
 function confirmClearLogs() {
-    alerts.showConfirmationAlert({
+    showConfirmationAlert({
         title: "Clear logs",
         content: "This will permanently delete all logged messages. Are you sure?",
         confirmText: "Clear",
@@ -92,6 +132,11 @@ export default function KettuMessageLoggerSettings() {
                     subLabel="Also log messages in servers you haven't opened"
                     trailing={<FormSwitch value={settings.cacheAllMessages} onValueChange={v => { settings.cacheAllMessages = v; }} />}
                 />
+                <FormRow
+                    label="Keep deleted messages in chat"
+                    subLabel="Deleted messages stay visible (marked as deleted) until you restart the app"
+                    trailing={<FormSwitch value={settings.keepMessagesInChat} onValueChange={v => { settings.keepMessagesInChat = v; }} />}
+                />
             </FormSection>
 
             <FormSection title="Filters">
@@ -111,31 +156,21 @@ export default function KettuMessageLoggerSettings() {
                 />
                 <FormDivider />
                 <FormRow label="Blacklist" subLabel="User, channel or server IDs, comma separated. These are never logged.">
-                    <FormInput value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
+                    <TextField value={settings.blacklist} onChange={v => { settings.blacklist = v; }} placeholder="123456789,987654321" />
                 </FormRow>
                 <FormDivider />
                 <FormRow label="Whitelist" subLabel="Always log these users/channels/servers. Overrides the blacklist.">
-                    <FormInput value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
+                    <TextField value={settings.whitelist} onChange={v => { settings.whitelist = v; }} placeholder="123456789" />
                 </FormRow>
             </FormSection>
 
             <FormSection title="Data">
                 <FormRow label="Message limit" subLabel="Maximum number of stored logs (0 = unlimited)">
-                    <FormInput
-                        value={String(settings.messageLimit)}
-                        onChange={v => { settings.messageLimit = parseInt(v, 10) || 0; }}
-                        keyboardType="number-pad"
-                        placeholder="1000"
-                    />
+                    <TextField value={String(settings.messageLimit)} onChange={v => { settings.messageLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="1000" />
                 </FormRow>
                 <FormDivider />
                 <FormRow label="Max cached image size (KB)" subLabel="Images larger than this aren't downloaded">
-                    <FormInput
-                        value={String(settings.maxImageSizeKB)}
-                        onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }}
-                        keyboardType="number-pad"
-                        placeholder="3000"
-                    />
+                    <TextField value={String(settings.maxImageSizeKB)} onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="3000" />
                 </FormRow>
                 <FormDivider />
                 <FormRow label="Open logs" subLabel="View deleted, edited and ghost-pinged messages" onPress={openLogs} trailing={<FormArrow />} />

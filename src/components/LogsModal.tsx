@@ -1,6 +1,6 @@
 import { ui } from "@vendetta";
 import { clipboard, moment, React, ReactNative } from "@vendetta/metro/common";
-import { alerts } from "@vendetta/ui/alerts";
+import { showCustomAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { getDB, initDB } from "../store";
@@ -135,7 +135,7 @@ function AttachmentViewer({ a }: { a: SavedAttachment }) {
 }
 
 export function openAttachment(a: SavedAttachment) {
-    alerts.showCustomAlert(AttachmentViewer, { a });
+    showCustomAlert(AttachmentViewer, { a });
 }
 
 // ---------------------------------------------------------------- detail
@@ -303,9 +303,9 @@ function LogsModal() {
 }
 
 function openLogDetail(entry: LogEntry) {
-    alerts.showCustomAlert(LogDetailModal, { entry });
+    showCustomAlert(LogDetailModal, { entry });
 }
 
 export function openLogs() {
-    alerts.showCustomAlert(LogsModal, {});
+    showCustomAlert(LogsModal, {});
 }

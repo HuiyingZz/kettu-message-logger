@@ -47,6 +47,7 @@ export interface SettingsStore {
     saveMessages: boolean;
     saveImages: boolean;
     preserveAttachments: boolean;
+    keepMessagesInChat: boolean;
     cacheAllMessages: boolean;
     ignoreBots: boolean;
     ignoreSelf: boolean;
