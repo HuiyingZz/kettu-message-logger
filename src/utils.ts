@@ -154,7 +154,8 @@ export function downloadImageToDataURI(url: string, maxKB: number): Promise<stri
         .then(buf => {
             if (!buf) return undefined;
             const bytes = new Uint8Array(buf);
-            if (bytes.length > maxKB * 1024) return undefined;
+            // 0 = unlimited, matching the other Data settings
+            if (maxKB > 0 && bytes.length > maxKB * 1024) return undefined;
             let binary = "";
             const CHUNK = 0x8000;
             for (let i = 0; i < bytes.length; i += CHUNK) {

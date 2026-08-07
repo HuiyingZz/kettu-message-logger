@@ -194,9 +194,9 @@ export default function KettuMessageLoggerSettings() {
             <FormSection title="Data">
                 <InputRow label="Message limit" subLabel="Maximum number of stored logs (0 = unlimited)" value={String(settings.messageLimit)} onChange={v => { settings.messageLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="1000" />
                 <FormDivider />
-                <InputRow label="Message time limit (days)" subLabel="Only keep logs from the last N days (0 = unlimited)" value={String(settings.messageTimeLimit)} onChange={v => { settings.messageTimeLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="0" />
+                <InputRow label="Message time limit (days)" subLabel="Maximum age of stored logs (0 = unlimited)" value={String(settings.messageTimeLimit)} onChange={v => { settings.messageTimeLimit = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="0" />
                 <FormDivider />
-                <InputRow label="Max cached image size (KB)" subLabel="Images larger than this aren't downloaded" value={String(settings.maxImageSizeKB)} onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="3000" />
+                <InputRow label="Max cached image size (KB)" subLabel="Maximum size of cached images (0 = unlimited)" value={String(settings.maxImageSizeKB)} onChange={v => { settings.maxImageSizeKB = parseInt(v, 10) || 0; }} keyboardType="number-pad" placeholder="3000" />
                 <FormDivider />
                 <FormRow label="Open logs" subLabel="View deleted, edited and ghost-pinged messages" onPress={openLogs} trailing={<FormArrow />} />
                 <FormDivider />

@@ -1,5 +1,5 @@
 import { metro, ui } from "@vendetta";
-import { clipboard, moment, React, ReactNative } from "@vendetta/metro/common";
+import { clipboard, moment, navigation, React, ReactNative } from "@vendetta/metro/common";
 import { showCustomAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 
@@ -171,6 +171,20 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
     const textColor = sc("TEXT_NORMAL", "#dbdee1");
     const muted = sc("TEXT_MUTED", "#949ba4");
 
+    const actionBtn = { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8, marginBottom: 8 };
+    const actionText = { color: textColor, fontWeight: "700" as const };
+
+    // Leave the logs overlay, then open the channel and let Discord's chat
+    // route scroll to the message (same pattern as Discord's own message links).
+    const jumpToMessage = () => {
+        try {
+            closeAlert();
+            navigation.push(`/channels/${entry.guildId || "@me"}/${entry.channelId}/${entry.id}`);
+        } catch {
+            showToast("Couldn't jump to message");
+        }
+    };
+
     return (
         <View style={{ backgroundColor: bg }}>
             <ScrollView style={{ maxHeight: 420 }}>
@@ -220,18 +234,36 @@ function LogDetailView({ entry, onBack, onOpenAttachment }: { entry: LogEntry; o
                     ) : null}
                 </View>
             </ScrollView>
-            <View style={{ flexDirection: "row", padding: 12 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", padding: 12 }}>
                 <TouchableOpacity
                     onPress={() => { clipboard.setString(entry.content || ""); showToast("Content copied"); }}
-                    style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8 }}
+                    style={actionBtn}
                 >
-                    <Text style={{ color: textColor, fontWeight: "700" }}>Copy text</Text>
+                    <Text style={actionText}>Copy text</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => { clipboard.setString(JSON.stringify(entry)); showToast("Raw data copied"); }}
+                    style={actionBtn}
+                >
+                    <Text style={actionText}>Copy raw</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                     onPress={() => { clipboard.setString(entry.id); showToast("Message ID copied"); }}
-                    style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 }}
+                    style={actionBtn}
                 >
-                    <Text style={{ color: textColor, fontWeight: "700" }}>Copy ID</Text>
+                    <Text style={actionText}>Copy ID</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => { clipboard.setString(entry.authorId); showToast("User ID copied"); }}
+                    style={actionBtn}
+                >
+                    <Text style={actionText}>Copy user ID</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={jumpToMessage}
+                    style={[actionBtn, { backgroundColor: "#5865f2" }]}
+                >
+                    <Text style={[actionText, { color: "#fff" }]}>Jump to message</Text>
                 </TouchableOpacity>
             </View>
         </View>
